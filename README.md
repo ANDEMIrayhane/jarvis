@@ -23,6 +23,8 @@ Cette séparation réduit les appels IA inutiles et permet de travailler hors li
 
 ## Installation desktop
 
+Jarvis déclare `tzdata` comme dépendance obligatoire. Cela corrige les installations Windows où Python 3.15 ne possède pas la base de fuseaux horaires intégrée.
+
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
