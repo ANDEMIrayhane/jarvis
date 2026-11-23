@@ -91,3 +91,76 @@ Les tests couvrent actuellement les commandes, confirmations, mémoire locale, p
 ```
 
 La syntaxe JavaScript et le packaging des ressources HTML/CSS sont également vérifiés.
+
+## État vérifié du projet
+
+Dernière vérification locale :
+
+```text
+10 tests passed
+main == origin/main
+```
+
+La base est un prototype fonctionnel de console locale, pas encore un `Jarvis.exe` prêt pour une utilisation quotidienne. Les points suivants restent à valider sur un vrai PC Windows : audio microphone, modèle faster-whisper, lecture Piper, coffre `keyring`, Tesseract, inventaire des applications et fermeture propre de la fenêtre.
+
+## Roadmap contrôlée
+
+### Phase 0 — Contrat du produit
+
+Définir les commandes prioritaires, le vocabulaire français/béninois, les niveaux de risque et les critères d’acceptation. Aucun nouveau module ne doit être ajouté sans test ou scénario d’usage associé.
+
+**Sortie attendue :** `docs/COMMANDS.md`, `docs/SECURITY.md` et une liste courte d’actions validées.
+
+### Phase 1 — Cœur conversationnel
+
+Stabiliser une conversation texte fiable avec historique court, mémoire explicite, gestion d’erreur et réponse déterministe en mode hors ligne.
+
+**Validation :** les tests couvrent perte d’Ollama, changement de mode, mémoire, fournisseur indisponible et interruption de réponse.
+
+### Phase 2 — Fournisseurs IA et secrets
+
+Finaliser Ollama, OpenRouter, Claude et Gemini avec une configuration claire, un test de connexion, une suppression de clé et un message d’erreur sans fuite de secret.
+
+**Validation :** aucune clé dans les logs, le dépôt ou `memory.json`; les appels distants sont impossibles en mode hors ligne.
+
+### Phase 3 — Audio naturel
+
+Finaliser capture micro, faster-whisper, détection de fin de parole, Piper TTS, bouton stop et reprise après interruption.
+
+**Validation :** parler → transcrire → répondre → lire → interrompre fonctionne sur Windows sans bloquer l’interface.
+
+### Phase 4 — Outils locaux sûrs
+
+Remplacer les actions de démonstration par des outils déclarés avec schéma d’arguments, permission, confirmation, timeout, résultat et journal. Ajouter d’abord les outils peu risqués : heure, applications, fichiers sélectionnés et navigateur.
+
+**Validation :** aucune commande arbitraire, chaque outil possède des tests positifs et négatifs, et l’arrêt d’urgence fonctionne.
+
+### Phase 5 — Vision et état du PC
+
+Stabiliser le monitoring CPU/mémoire/disque/réseau. Ajouter l’OCR opt-in avec fréquence configurable, indicateur visible et bouton d’arrêt immédiat.
+
+**Validation :** la vision est désactivée au démarrage, ne quitte pas le PC, ne transmet aucune capture et libère ses ressources à la fermeture.
+
+### Phase 6 — Missions et automatisation contrôlée
+
+Ajouter un planificateur qui distingue tâche simple et mission. Une mission doit afficher ses étapes, demander confirmation, exécuter une étape à la fois et s’arrêter en cas d’incertitude.
+
+L’automatisation souris/clavier pourra être ajoutée ensuite avec `pyautogui`, mais seulement dans une session confirmée, avec cible visible, durée maximale et arrêt d’urgence. L’exécution autonome illimitée est exclue.
+
+**Validation :** simulation complète d’une mission, annulation au milieu, reprise contrôlée et journal exploitable.
+
+### Phase 7 — Expérience utilisateur
+
+Améliorer le visage animé, les états écoute/réflexion/parole, la mémoire des préférences, les réglages audio, le choix du fournisseur et les messages de diagnostic.
+
+**Validation :** une personne peut installer, configurer et comprendre Jarvis sans modifier le code.
+
+### Phase 8 — Distribution Windows
+
+Créer l’installeur ou `Jarvis.exe`, intégrer les modèles séparément, ajouter le démarrage optionnel avec Windows et publier les artefacts par GitHub Actions.
+
+**Validation :** installation propre sur un PC Windows vierge, désinstallation, mise à jour et conservation maîtrisée de la mémoire.
+
+## Règle de progression
+
+Nous ne passerons à la phase suivante qu’après validation de la phase courante. La prochaine étape de développement est donc la **Phase 0**, puis la stabilisation du cœur texte de la **Phase 1**. La souris/clavier, l’OCR avancé et l’automatisation multi-étapes ne doivent pas précéder cette base.
