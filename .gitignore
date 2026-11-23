@@ -7,3 +7,5 @@ __pycache__/
 *.log
 memory.json
 models/
+
+*.egg-info/
