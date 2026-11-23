@@ -1,0 +1,14 @@
+LICENSE
+README.md
+pyproject.toml
+src/jarvis/__init__.py
+src/jarvis/commands.py
+src/jarvis/config.py
+src/jarvis/telegram_bot.py
+src/jarvis_assistant.egg-info/PKG-INFO
+src/jarvis_assistant.egg-info/SOURCES.txt
+src/jarvis_assistant.egg-info/dependency_links.txt
+src/jarvis_assistant.egg-info/entry_points.txt
+src/jarvis_assistant.egg-info/requires.txt
+src/jarvis_assistant.egg-info/top_level.txt
+tests/test_core.py

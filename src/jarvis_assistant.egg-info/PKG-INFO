@@ -1,0 +1,17 @@
+Metadata-Version: 2.4
+Name: jarvis-assistant
+Version: 0.1.0
+Summary: Assistant vocal personnel Jarvis pour Windows
+Requires-Python: >=3.11
+License-File: LICENSE
+Provides-Extra: telegram
+Requires-Dist: requests<3,>=2.31; extra == "telegram"
+Provides-Extra: voice
+Requires-Dist: faster-whisper<2,>=1.1; extra == "voice"
+Provides-Extra: tts
+Requires-Dist: piper-tts<2,>=1.3; extra == "tts"
+Provides-Extra: llm
+Requires-Dist: ollama<1,>=0.4; extra == "llm"
+Provides-Extra: dev
+Requires-Dist: pytest<9,>=8; extra == "dev"
+Dynamic: license-file

@@ -1,0 +1,2 @@
+[console_scripts]
+jarvis-telegram = jarvis.telegram_bot:main
