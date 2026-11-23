@@ -1,23 +1,23 @@
 # Jarvis
 
-Assistant personnel local pour un PC Windows au Bénin, avec interface desktop HTML5/CSS et backend Python.
+Assistant personnel local pour Windows au Bénin, avec interface HTML5/CSS, visage non genré animé et backend Python.
 
 ## État actuel
 
-La branche `main` contient une première verticale desktop : une console locale originale, sombre et rouge, avec conversation, journal de contrôle et état du nœud. Elle est inspirée d’une esthétique de salle de contrôle de science-fiction, sans reprendre d’assets propriétaires.
+La console desktop dispose maintenant d’un visage abstrait sans genre qui change d’état : attente, écoute, réflexion et parole. L’état `speaking` pulse visuellement pour accompagner Piper lorsqu’une voix est configurée.
 
-Le moteur local applique une règle stricte : aucune commande shell ne vient directement du texte utilisateur. Les actions disponibles sont une allowlist et les actions Windows demandent une confirmation explicite.
+Le moteur central `JarvisAssistant` gère Ollama, les commandes locales, les confirmations humaines et le compteur d’actions. Les outils Windows sont une allowlist explicite : calculatrice, bloc-notes, navigateur, verrouillage, arrêt différé et annulation d’arrêt.
 
-## Lancer l’interface
+## Installation
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[desktop,dev]"
+python -m pip install -e ".[desktop,monitor,dev]"
 jarvis-desktop
 ```
 
-Pour activer Ollama : installe Ollama, démarre-le, télécharge un modèle local puis lance Jarvis. Le modèle par défaut est `qwen2.5:3b` et peut être changé avec `JARVIS_OLLAMA_MODEL`.
+Pour la conversation locale :
 
 ```powershell
 ollama pull qwen2.5:3b
@@ -25,31 +25,38 @@ $env:JARVIS_OLLAMA_MODEL = "qwen2.5:3b"
 jarvis-desktop
 ```
 
-L’interface utilise `pywebview` pour ouvrir HTML5/CSS dans une fenêtre native. En environnement sans pywebview, l’application s’arrête explicitement au lieu de simuler une exécution desktop.
-
-## Audio open source
-
-L’adaptateur `WhisperTranscriber` est prêt pour `faster-whisper`. Installation prévue :
+Pour Piper, définir un modèle local :
 
 ```powershell
-python -m pip install -e ".[desktop,audio,tts]"
+$env:JARVIS_PIPER_MODEL = "C:\\Models\\fr_FR-voice-medium.onnx"
 ```
 
-Le bouton micro est préparé dans l’interface ; la capture micro et Piper TTS seront activés dans la prochaine tranche avec tests sur Windows.
+Jarvis n’impose pas une voix genrée ; le modèle Piper est configurable. Le caractère réellement neutre dépend toutefois du modèle vocal choisi.
+
+## Whisper et vision OCR
+
+```powershell
+python -m pip install -e ".[audio,tts,vision]"
+```
+
+Le bouton micro enregistre maintenant une fenêtre locale de cinq secondes, puis transmet le fichier uniquement à faster-whisper local. Le module `ScreenVision` capture l’écran et lance OCR uniquement après activation explicite ; il est désactivé par défaut et ne transmet pas l’écran à un service distant.
+
+L’OCR requiert aussi le programme Tesseract installé localement et disponible dans le PATH. La surveillance réseau fournie par `SystemMonitor` reste locale : compteurs réseau et connexions du PC, pas de scan de machines externes.
 
 ## Sécurité
 
-- Aucun token ou secret dans Git.
-- `TELEGRAM_ALLOWED_USER_IDS` protège le bot Telegram distant.
-- Le texte utilisateur n’est jamais passé à `shell=True`.
-- Les actions locales sensibles demandent confirmation.
-- Le mode par défaut reste local-first.
+- aucun secret dans Git ;
+- aucune commande shell construite depuis une phrase utilisateur ;
+- confirmation humaine avant les actions Windows ;
+- vision écran désactivée par défaut ;
+- monitoring réseau limité à l’état local du PC ;
+- Ollama, Whisper et Piper restent locaux et optionnels.
 
-## Feuille de route
+## Prochaine tranche
 
-1. Finaliser la capture micro et faster-whisper.
-2. Ajouter Piper TTS et le bouton lecture.
-3. Renforcer l’orchestrateur Ollama avec sorties structurées.
-4. Ajouter mémoire JSON et outils web avec permissions.
-5. Ajouter Telegram comme canal distant distinct de l’interface locale.
-6. Ajouter tests Windows et packaging `Jarvis.exe` par GitHub Actions.
+1. Capture micro réelle et wake word contrôlé.
+2. Piper TTS avec arrêt/reprise et visualisation du niveau audio.
+3. OCR activable depuis l’interface avec indicateur permanent.
+4. Mémoire JSON et contexte conversationnel limité.
+5. Liste d’actions fournie par l’utilisateur, chacune avec permission et test.
+6. Packaging `Jarvis.exe` et installation Windows.
