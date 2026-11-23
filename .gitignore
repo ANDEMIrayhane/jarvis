@@ -2,10 +2,9 @@
 __pycache__/
 .pytest_cache/
 *.py[cod]
+*.egg-info/
 .env
 .env.*
 *.log
 memory.json
 models/
-
-*.egg-info/

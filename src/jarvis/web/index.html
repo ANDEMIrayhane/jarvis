@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JARVIS // Umbra Console</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">◈</span><span>JARVIS</span><small>PERSONAL INTELLIGENCE // LOCAL NODE</small></div>
+      <div class="top-status"><span class="pulse"></span><span id="connection">LOCAL LINK</span><span class="timestamp" id="clock">--:--:--</span></div>
+    </header>
+    <section class="hero-grid">
+      <aside class="sidebar panel">
+        <div class="eyebrow">SECURITY CONSOLE</div>
+        <div class="core-orbit"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="core-eye">J</div></div>
+        <div class="node-state"><span class="dot"></span><strong>NODE ONLINE</strong><small>WINDOWS / LOCAL</small></div>
+        <div class="metric"><span>VOICE ENGINE</span><b>WHISPER</b></div>
+        <div class="metric"><span>REASONING</span><b>OLLAMA</b></div>
+        <div class="metric"><span>POLICY</span><b class="red">CONFIRM ALL</b></div>
+        <div class="side-note">UMBRA PROTOCOL<br><span>NO REMOTE EXECUTION</span></div>
+      </aside>
+      <section class="conversation panel">
+        <div class="panel-head"><span>ACTIVE SESSION</span><span class="session-id">SESSION / 0001</span></div>
+        <div id="messages" class="messages">
+          <article class="message jarvis"><div class="avatar">J</div><div><div class="message-meta">JARVIS <time>NOW</time></div><p>Connexion locale établie. Je suis prêt à t’écouter.</p></div></article>
+          <article class="message system"><div class="avatar">!</div><div><div class="message-meta">SYSTEM <time>SAFE MODE</time></div><p>Les actions sur Windows demandent une confirmation explicite.</p></div></article>
+        </div>
+        <form id="composer" class="composer"><button type="button" id="mic" class="mic" title="Activer Whisper">◉</button><input id="prompt" autocomplete="off" placeholder="Parle à Jarvis ou écris une commande…"><button class="send" type="submit">TRANSMETTRE <span>↗</span></button></form>
+        <div class="quick"><button data-command="/status">STATUS</button><button data-command="/time">HEURE</button><button data-command="ouvre la calculatrice">CALCULATRICE</button><button data-command="/cancel">ANNULER</button></div>
+      </section>
+      <aside class="rightbar panel"><div class="panel-head">CONTROL LOG</div><div id="log" class="log"></div><div class="warning-box"><span>▲</span><div><b>HUMAN CONFIRMATION</b><small>Required for system actions</small></div></div></aside>
+    </section>
+    <footer><span>JARVIS 0.2 // LOCAL-FIRST</span><span>FASTER-WHISPER / OLLAMA / PIPER READY</span><span>BENIN NODE · <span id="footer-clock">--:--</span></span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
