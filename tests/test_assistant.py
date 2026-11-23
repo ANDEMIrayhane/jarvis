@@ -25,4 +25,4 @@ def test_cancel_confirmation_does_not_execute():
 def test_unknown_shell_text_is_not_executed(monkeypatch):
     monkeypatch.setenv("JARVIS_DISABLE_OLLAMA", "1")
     reply = JarvisAssistant().handle("powershell Remove-Item important.txt")
-    assert "Ollama n’est pas connecté" in reply.text
+    assert "Aucun fournisseur IA actif" in reply.text
