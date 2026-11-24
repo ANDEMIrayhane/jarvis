@@ -7,12 +7,13 @@ from .apps import InstalledApps
 from .assistant import JarvisAssistant
 from .audio import Microphone
 from .monitor import SystemMonitor
+from .module_manager import ModuleManager
 from .vision import ScreenVision
 
 
 class DesktopApi:
     def __init__(self) -> None:
-        self.assistant=JarvisAssistant(); self.monitor=SystemMonitor(); self.vision=ScreenVision(); self.microphone=Microphone(); self.apps=InstalledApps()
+        self.assistant=JarvisAssistant(); self.monitor=SystemMonitor(); self.vision=ScreenVision(); self.microphone=Microphone(); self.apps=InstalledApps(); self.modules=ModuleManager()
 
     def send_message(self, text: str) -> str:
         reply=self.assistant.handle(text)
@@ -23,7 +24,9 @@ class DesktopApi:
         self.assistant.speaker.stop(); return json.dumps({"ok":True})
 
     def listen(self) -> str:
-        return json.dumps({"text":self.microphone.listen()},ensure_ascii=False)
+        result=self.microphone.listen()
+        if isinstance(result, dict): return json.dumps(result,ensure_ascii=False)
+        return json.dumps({"ok":True,"text":result},ensure_ascii=False)
 
     def get_dashboard(self) -> str:
         return json.dumps({"system":self.monitor.snapshot(),"metrics":self.assistant.metrics.snapshot(),"vision":self.vision.snapshot(),"speech_available":self.assistant.speaker.available,"provider":self.assistant.providers.status(),"memory":self.assistant.memory.snapshot()},ensure_ascii=False)
@@ -35,6 +38,9 @@ class DesktopApi:
         self.assistant.providers.configure(provider,model,online); return json.dumps(self.assistant.providers.status(),ensure_ascii=False)
     def start_vision(self) -> str: return json.dumps(self.vision.start(),ensure_ascii=False)
     def stop_vision(self) -> str: return json.dumps(self.vision.stop(),ensure_ascii=False)
+    def get_modules(self) -> str: return json.dumps(self.modules.list_profiles(),ensure_ascii=False)
+    def verify_module(self, profile: str) -> str: return json.dumps(self.modules.verify(profile),ensure_ascii=False)
+    def install_module(self, profile: str, confirmed: bool = False) -> str: return json.dumps(self.modules.install(profile, confirmed),ensure_ascii=False)
 
 
 def main() -> None:

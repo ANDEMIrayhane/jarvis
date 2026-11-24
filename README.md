@@ -32,6 +32,20 @@ python -m pip install -e ".[desktop,monitor,secrets,dev]"
 jarvis-desktop
 ```
 
+L’interface est construite avec React, TypeScript, Vite et Motion, puis embarquée dans pywebview. Pour reconstruire les ressources après une modification de l’interface :
+
+```powershell
+cd ui
+npm install
+npm run build
+cd ..
+python -m pip install -e ".[desktop,dev]"
+```
+
+Le **Gestionnaire de modules** détecte les profils Core, Desktop, Audio, Voix, Vision, Monitoring, IA locale, IA en ligne et Automatisation. Aucun profil n’est installé automatiquement. Depuis la console, ouvre `GÉRER`, vérifie les éléments manquants, puis confirme explicitement chaque installation. Après l’installation, Jarvis vérifie à nouveau les imports Python et les commandes externes comme Tesseract ou Ollama.
+
+Si le microphone est utilisé sans profil Audio, Jarvis affiche une carte compréhensible (« Module audio absent ») et ouvre le gestionnaire au lieu d’afficher une traceback Python.
+
 Pour installer toutes les fonctions optionnelles :
 
 ```powershell
@@ -86,10 +100,10 @@ Tesseract doit aussi être installé sous Windows et ajouté au `PATH`.
 
 ## Validation
 
-Les tests couvrent actuellement les commandes, confirmations, mémoire locale, planification et catalogue de fournisseurs :
+Les tests couvrent actuellement les commandes, confirmations, mémoire locale, planification, catalogue de fournisseurs et gestionnaire de modules :
 
 ```text
-10 tests passed
+12 tests passed
 ```
 
 La syntaxe JavaScript et le packaging des ressources HTML/CSS sont également vérifiés.
