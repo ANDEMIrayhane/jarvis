@@ -2,7 +2,7 @@
 
 Assistant personnel **local** pour Windows, pensé pour un utilisateur francophone au Bénin. Jarvis dialogue, écoute, parle, peut observer l’écran avec un OCR **opt-in**, surveille la machine localement et prépare des missions contrôlées. Il ne prend jamais le contrôle du poste sans confirmation explicite.
 
-> Refonte du 24 novembre 2026 : le projet a été restructuré autour d’un bus d’événements réel, d’un pont typé et d’une nouvelle console visuelle. Le travail est sur la branche `refonte/assistant-local-2026`, **non poussée et non fusionnée** dans `main`.
+> Refonte du 24 novembre 2026 : le projet a été restructuré autour d’un bus d’événements réel, d’un pont typé et d’une nouvelle console visuelle. La branche `refonte/assistant-local-2026` a été **poussée** et pointe au même commit que `main` (`cec63ea`) : son contenu est déjà dans `main`, sans fusion distincte.
 
 ## 0. Aperçu
 

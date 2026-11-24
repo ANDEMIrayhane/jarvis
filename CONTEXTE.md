@@ -4,7 +4,7 @@
 
 Jarvis est un assistant personnel vocal **local** pour Windows, destiné à un utilisateur francophone au Bénin. Il doit rester fonctionnel, compréhensible pour une personne non technique et sûr : dialogue, écoute, parole, OCR opt-in, télémétrie locale et missions contrôlées.
 
-Dépôt privé : `https://github.com/ANDEMIrayhane/jarvis`. Branche de référence : `main`. Travaux de refonte en cours sur `refonte/assistant-local-2026`, non poussés.
+Dépôt privé : `https://github.com/ANDEMIrayhane/jarvis`. Branche de référence : `main`. La branche de refonte `refonte/assistant-local-2026` existe sur `origin` et pointe au même commit que `main` (`cec63ea`) : elle a été poussée, et son contenu est déjà dans `main`.
 
 ## 2. État au 24 novembre 2026
 
@@ -20,7 +20,7 @@ La refonte complète est implémentée sur la branche de travail :
 - vagues 1 et 2 ajoutées : streaming Ollama, VAD et barge-in, modèles et voix pilotables, audit local, outils locaux, missions étape par étape et raccourci optionnel ;
 - **57 tests verts**, `compileall` OK, build UI OK.
 
-`main` n’est pas modifiée par ces travaux. Aucune publication ni fusion n’a été faite.
+Le contenu de ces travaux est dans `main` (même commit que la branche de refonte). Aucune fusion distincte n’a été faite depuis.
 
 ## 3. Architecture backend
 
@@ -148,7 +148,7 @@ La CI reproduit ces étapes sur Ubuntu avec Python 3.11 et Node 22. Ne pas pouss
 1. Faire valider la nouvelle fenêtre sur le vrai poste Windows (WebView2, scaling, fermeture propre).
 2. Tester micro absent, installation Audio, transcription faster-whisper et interruption Piper.
 3. Tester le coffre `keyring`, la rotation de clé et Tesseract français.
-4. Après validation seulement : fusion de la branche de refonte dans `main`, puis distribution.
+4. Après validation seulement : distribution — la refonte initiale est déjà dans `main` ; aucune fusion n'est nécessaire pour elle.
 5. Ne pas démarrer l’automatisation souris/clavier avant stabilisation du texte, de l’audio et des confirmations.
 
 ## 10. Consigne pour une future IA
