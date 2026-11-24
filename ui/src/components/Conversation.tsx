@@ -4,6 +4,7 @@ import type { ChatMessage, MissionInfo } from '../types'
 
 type Props = {
   id?: string
+  compact?: boolean
   messages: ChatMessage[]
   input: string
   onInput: (value: string) => void
@@ -29,6 +30,7 @@ const STATUS: Record<string, string> = {
 
 export function Conversation({
   id,
+  compact = false,
   messages,
   input,
   onInput,
@@ -64,14 +66,16 @@ export function Conversation({
   const current = active ? mission.steps[mission.index] : null
 
   return (
-    <section id={id} className="panel conversation" aria-label="Conversation">
-      <header className="panel-head">
-        <div>
-          <span className="eyebrow">LIVE CONVERSATION</span>
-          <h2>Dialogue</h2>
-        </div>
-        <span className="panel-badge">FR · LOCAL</span>
-      </header>
+    <section id={id} className={`panel conversation${compact ? ' compact' : ''}`} aria-label="Conversation">
+      {!compact && (
+        <header className="panel-head">
+          <div>
+            <span className="eyebrow">JARVIS / SATELLITE 01</span>
+            <h2>Console de dialogue</h2>
+          </div>
+          <span className="panel-badge">FR · LOCAL</span>
+        </header>
+      )}
 
       <div className="messages" ref={logRef} role="log" aria-live="polite">
         {messages.length === 0 && !active && (
@@ -81,7 +85,7 @@ export function Conversation({
             <p>Écrivez une demande ou activez le micro. Tout se passe sur cet ordinateur ; les actions sensibles demanderont confirmation.</p>
           </div>
         )}
-        {messages.slice(-12).map((message) => (
+        {messages.slice(compact ? -3 : -12).map((message) => (
           <div className={`message ${message.role} ${message.level ?? ''}`} key={message.id}>
             <span className="message-avatar">{message.role === 'jarvis' ? '◈' : '●'}</span>
             <div className="message-body">
@@ -167,7 +171,7 @@ export function Conversation({
           <ArrowUp size={18} />
         </button>
       </div>
-      <p className="composer-hint">Entrée pour envoyer · /help · /note · /tache · /history · /mission next</p>
+      {!compact && <p className="composer-hint">Entrée pour envoyer · /help · /note · /tache · /history · /mission next</p>}
     </section>
   )
 }

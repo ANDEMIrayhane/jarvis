@@ -1,10 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
-import { Boxes, Clock3, Command, History, MessageSquare, Settings2, ShieldCheck, Sparkles, Terminal, Wrench } from 'lucide-react'
+import {
+  Boxes,
+  Clock3,
+  Command,
+  Cpu,
+  History,
+  MessageSquare,
+  Minus,
+  ScanEye,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Wrench,
+  X,
+} from 'lucide-react'
 import { callApi, isDemo } from './api'
 import { Conversation } from './components/Conversation'
-import { HistorySheet, ModuleSheet, SettingsSheet, ToolsSheet, VisionPip } from './components/Overlays'
-import { PresenceCore } from './components/Presence'
-import { SystemBar } from './components/SystemBar'
+import { Globe } from './components/Globe'
+import { FocusSheet, HistorySheet, ModuleSheet, SettingsSheet, ToolsSheet, VisionPip } from './components/Overlays'
+import {
+  ModuleBadges,
+  MonitoringPanel,
+  ProviderPanel,
+  Satellite,
+  SecurityPanel,
+} from './components/Satellites'
 import type {
   ApiResponse,
   AuditEntry,
@@ -28,6 +49,16 @@ const DETAILS: Record<Presence, { label: string; detail: string }> = {
   error: { label: 'Anomalie locale', detail: 'Consultez les modules pour rétablir la fonction manquante.' },
 }
 
+const STATE_LABEL: Record<Presence, string> = {
+  idle: 'VEILLE',
+  listen: 'ÉCOUTE',
+  think: 'RÉFLEXION',
+  speak: 'PAROLE',
+  error: 'ANOMALIE',
+}
+
+const SATELLITES = ['dialogue', 'providers', 'monitoring', 'modules', 'security'] as const
+
 function nowLabel(): string {
   return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 }
@@ -47,9 +78,11 @@ export default function App() {
   const [hotkey, setHotkey] = useState<HotkeyInfo | null>(null)
   const [modulesOpen, setModulesOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [visionOpen, setVisionOpen] = useState(false)
+  const [visionOpen, setVisionOpen] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
+  const [conversationOpen, setConversationOpen] = useState(false)
+  const [closed, setClosed] = useState<Record<string, boolean>>({})
   const [notice, setNotice] = useState('')
   const [toast, setToast] = useState('')
   const messageId = useRef(0)
@@ -238,95 +271,238 @@ export default function App() {
     return Number.isNaN(parsed.getTime()) ? nowLabel() : parsed.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   })()
 
-  const detail = DETAILS[presence]
   const online = dashboard?.provider?.online ?? false
-  const activeNav = modulesOpen
-    ? 'modules'
-    : settingsOpen
-      ? 'securite'
-      : historyOpen
-        ? 'historique'
-        : toolsOpen
-          ? 'outils'
-          : 'dialogue'
-  const navProps = (key: string) => ({
-    className: `rail-item${activeNav === key ? ' active' : ''}`,
-    'aria-current': activeNav === key ? ('page' as const) : undefined,
-  })
+  const detail = DETAILS[presence]
+  const allClosed = SATELLITES.every((id) => closed[id])
+  const toggleSat = (id: string) => setClosed((current) => ({ ...current, [id]: !current[id] }))
+  const toggleOrbit = () => {
+    const next = !allClosed
+    setClosed(Object.fromEntries(SATELLITES.map((id) => [id, next])))
+  }
+  const missingModule = (label: string) => {
+    setToast(`${label} indisponible · gestionnaire de modules`)
+    setModulesOpen(true)
+    void load(true)
+  }
+  const toggleMode = async () => {
+    const result = await callApi('set_mode', !online)
+    if (!result) setToast('Bascule de mode indisponible sur ce pont local.')
+    await load(true)
+  }
+  const windowAction = async (action: 'minimize' | 'maximize' | 'close') => {
+    const api = window.pywebview?.api
+    const method = api?.[action] ?? api?.[`window_${action}`]
+    if (!method) {
+      setToast('Contrôle de fenêtre non exposé par le pont pywebview.')
+      return
+    }
+    try {
+      await method()
+    } catch {
+      setToast('Contrôle de fenêtre refusé par l’hôte local.')
+    }
+  }
+
+  const renderConversation = (compact: boolean) => (
+    <Conversation
+      id={compact ? undefined : 'conversation-focus'}
+      compact={compact}
+      messages={messages}
+      input={input}
+      onInput={setInput}
+      onSend={() => void send(input)}
+      onListen={() => void listen()}
+      listening={listening}
+      presence={presence}
+      pendingAction={pendingAction}
+      mission={mission}
+      onConfirm={() => void send('confirmer', false)}
+      onCancel={() => void send('annuler', false)}
+      onMissionNext={(confirmed) => void missionNext(confirmed)}
+      onMissionUndo={() => void missionUndo()}
+      onMissionCancel={() => void missionCancel()}
+    />
+  )
 
   return (
     <div className="app-shell">
       <a className="skip-link" href="#conversation">Aller à la conversation</a>
-      <aside className="rail">
-        <div className="rail-brand"><span>◈</span></div>
-        <nav aria-label="Navigation principale">
-          <button {...navProps('dialogue')} title="Conversation" onClick={focusInput}><MessageSquare size={19} /><span>Dialogue</span></button>
-          <button {...navProps('outils')} title="Outils locaux" onClick={() => { setToolsOpen(true); void load(true) }}><Wrench size={19} /><span>Outils</span></button>
-          <button {...navProps('historique')} title="Historique local" onClick={() => { setHistoryOpen(true); void load(true) }}><History size={19} /><span>Historique</span></button>
-          <button className="rail-item" title="État du système" onClick={() => document.querySelector('.system-bar')?.scrollIntoView({ behavior: 'smooth' })}><Terminal size={19} /><span>État</span></button>
-          <button {...navProps('modules')} title="Modules" onClick={() => setModulesOpen(true)}><Boxes size={19} /><span>Modules</span></button>
-          <button {...navProps('securite')} title="Sécurité et réglages" onClick={() => { setSettingsOpen(true); void load(true) }}><ShieldCheck size={19} /><span>Sécurité</span></button>
-        </nav>
-        <div className="rail-footer"><span className="avatar">R</span><span className="rail-footer-text"><b>Rayhane</b><small>ADMIN LOCAL</small></span></div>
-      </aside>
 
-      <div className="workspace">
-        <header className="topbar">
-          <div className="brand-block">
-            <span className="eyebrow">ASSISTANT PERSONNEL · COTONOU</span>
-            <h1>JARVIS<span>.</span></h1>
+      <header className="topbar">
+        <div className="topbar-id">
+          <span className="topbar-mark" aria-hidden="true">◈</span>
+          <div>
+            <strong>JARVIS <span>//</span> SYSTÈME LOCAL</strong>
+            <small>v2.4.0 · COTONOU, BÉNIN [UTC+1]</small>
           </div>
-          <div className="topbar-right">
-            {isDemo && <span className="pill demo">APERÇU</span>}
-            <span className={`pill ${online ? 'online' : 'offline'}`}><i /> {online ? 'EN LIGNE' : 'HORS LIGNE'}</span>
-            <span className="clock"><Clock3 size={14} /> {clock}</span>
-            <button className="icon-button" onClick={() => { setSettingsOpen(true); void load(true) }} aria-label="Réglages"><Settings2 size={18} /></button>
+        </div>
+        <div className="topbar-status">
+          <span className={`mode-pill ${online ? 'online' : 'offline'}`}><i />{online ? 'API AUTORISÉE' : 'HORS LIGNE · RÉSEAU LOCAL'}</span>
+          <span className="security-pill"><ShieldCheck size={13} /> ISOLÉ</span>
+          {isDemo && <span className="pill demo">APERÇU</span>}
+        </div>
+        <div className="topbar-right">
+          <span className="clock"><Clock3 size={14} /> {clock}</span>
+          <button
+            type="button"
+            className={`icon-button ${visionOpen ? 'engaged' : ''}`}
+            onClick={() => setVisionOpen((value) => !value)}
+            aria-label={visionOpen ? 'Masquer le flux OCR' : 'Afficher le flux OCR'}
+            title="PIP Vision OCR"
+          >
+            <ScanEye size={17} />
+          </button>
+          <button type="button" className="icon-button" onClick={() => { setSettingsOpen(true); void load(true) }} aria-label="Réglages" title="Réglages"><Settings2 size={17} /></button>
+          <span className="window-divider" />
+          <div className="window-controls" aria-label="Contrôles de fenêtre">
+            <button type="button" onClick={() => void windowAction('minimize')} aria-label="Minimiser"><Minus size={14} /></button>
+            <button type="button" onClick={() => void windowAction('maximize')} aria-label="Agrandir"><Square size={11} /></button>
+            <button type="button" className="close" onClick={() => void windowAction('close')} aria-label="Fermer"><X size={14} /></button>
           </div>
-        </header>
+        </div>
+      </header>
 
-        <main className="main-grid">
-          <section className="hero panel">
-            <div className="hero-head">
-              <span className="eyebrow">État du noyau</span>
-              <span className="hero-index">EN DIRECT</span>
-            </div>
-            <PresenceCore state={presence} label={detail.label} detail={detail.detail} />
-            <div className="hero-footer">
-              <div className="hero-stat"><Sparkles size={15} /><span>Fournisseur</span><b>{dashboard?.provider?.provider ?? '—'}</b></div>
-              <div className="hero-stat"><Command size={15} /><span>Actions validées</span><b>{dashboard?.metrics?.successful ?? 0}</b></div>
-              <div className="hero-stat"><ShieldCheck size={15} /><span>Mémoire</span><b>{dashboard?.memory?.facts?.length ?? 0} faits</b></div>
-            </div>
-            <span className="quick-label">Actions rapides</span>
-            <div className="quick-actions">
-              <button type="button" onClick={() => void send('/time')}>Heure locale</button>
-              <button type="button" onClick={() => void send('/status')}>Statut</button>
-              <button type="button" onClick={() => void send('ouvre la calculatrice')}>Calculatrice</button>
-            </div>
-          </section>
+      <main className={`stage ${allClosed ? 'orbit-only' : ''} ${presence === 'speak' ? 'resonance' : ''}`}>
+        <svg className="filaments" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <filter id="filament-glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="0.45" result="blur" />
+              <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+            </filter>
+          </defs>
+          <path className={`filament ${!closed.dialogue || presence === 'speak' ? 'hot' : ''}`} d="M50 47 C 40 42, 30 30, 17 17" />
+          <path className={`filament ${!closed.providers ? 'hot' : ''}`} d="M50 47 C 60 42, 70 30, 83 17" />
+          <path className={`filament ${!closed.monitoring ? 'hot' : ''}`} d="M50 47 C 38 47, 28 50, 17 52" />
+          <path className={`filament ${!closed.modules || pendingAction || mission?.state === 'running' ? 'hot' : ''}`} d="M50 47 C 62 47, 72 50, 83 52" />
+          <path className={`filament ${!closed.security ? 'hot' : ''}`} d="M50 47 C 40 54, 30 70, 17 83" />
+          <circle className="filament-node" cx="50" cy="47" r="0.8" />
+        </svg>
 
-          <Conversation
+        <div className="globe-zone">
+          <div className={`globe-frame state-${presence}`}>
+            <Globe state={presence} />
+            <span className="globe-tick tick-top" aria-hidden="true" />
+            <span className="globe-tick tick-bottom" aria-hidden="true" />
+            <span className="globe-tick tick-left" aria-hidden="true" />
+            <span className="globe-tick tick-right" aria-hidden="true" />
+          </div>
+          <div className="globe-readout" aria-live="polite">
+            <span className={`readout-state state-${presence}`}><i /> {STATE_LABEL[presence]}</span>
+            <strong>{detail.label}</strong>
+            <p>{detail.detail}</p>
+            <div className="quick-actions" aria-label="Actions rapides">
+              <button type="button" onClick={() => void send('/time')}>HEURE LOCALE</button>
+              <button type="button" onClick={() => void send('/status')}>STATUT</button>
+              <button type="button" onClick={() => void send('ouvre la calculatrice')}>CALCULATRICE</button>
+            </div>
+          </div>
+        </div>
+
+        <div className="satellite-layer">
+          <Satellite
             id="conversation"
-            messages={messages}
-            input={input}
-            onInput={setInput}
-            onSend={() => void send(input)}
-            onListen={() => void listen()}
-            listening={listening}
-            presence={presence}
-            pendingAction={pendingAction}
-            mission={mission}
-            onConfirm={() => void send('confirmer', false)}
-            onCancel={() => void send('annuler', false)}
-            onMissionNext={(confirmed) => void missionNext(confirmed)}
-            onMissionUndo={() => void missionUndo()}
-            onMissionCancel={() => void missionCancel()}
-          />
-        </main>
+            index={1}
+            code="DIALOGUE"
+            title="Console de dialogue"
+            short="DIALOGUE"
+            icon={<MessageSquare size={15} />}
+            open={!closed.dialogue}
+            onToggle={() => toggleSat('dialogue')}
+            onDeploy={() => setConversationOpen(true)}
+            tone={presence === 'speak' ? 'alert' : 'normal'}
+          >
+            {listening && <div className="transcript-live"><span /> TRANSCRIPTION LOCALE · WHISPER</div>}
+            {renderConversation(true)}
+          </Satellite>
 
-        <SystemBar dashboard={dashboard} profiles={profiles} onModules={() => setModulesOpen(true)} onVision={() => void toggleVision()} />
-      </div>
+          <Satellite
+            id="providers"
+            index={2}
+            code="FOURNISSEURS"
+            title="Fournisseurs IA & modèles"
+            short="MODÈLES"
+            icon={<Sparkles size={15} />}
+            open={!closed.providers}
+            onToggle={() => toggleSat('providers')}
+          >
+            <ProviderPanel
+              dashboard={dashboard}
+              models={models}
+              online={online}
+              onToggleMode={() => void toggleMode()}
+              onSettings={() => { setSettingsOpen(true); void load(true) }}
+            />
+          </Satellite>
 
-      <VisionPip vision={dashboard?.vision ?? null} open={visionOpen} onClose={() => setVisionOpen(false)} onStop={() => void toggleVision()} />
+          <Satellite
+            id="monitoring"
+            index={3}
+            code="MONITORING"
+            title="Monitoring système"
+            short="SYSTÈME"
+            icon={<Cpu size={15} />}
+            open={!closed.monitoring}
+            onToggle={() => toggleSat('monitoring')}
+          >
+            <MonitoringPanel dashboard={dashboard} onModules={() => { setToolsOpen(true); void load(true) }} />
+          </Satellite>
+
+          <Satellite
+            id="modules"
+            index={4}
+            code="MODULES"
+            title="Gestionnaire de modules"
+            short="MODULES"
+            icon={<Boxes size={15} />}
+            open={!closed.modules}
+            onToggle={() => toggleSat('modules')}
+            tone={profiles.some((profile) => !profile.available) ? 'alert' : 'normal'}
+          >
+            <ModuleBadges profiles={profiles} onMissing={missingModule} />
+            <button type="button" className="sat-button" onClick={() => { setModulesOpen(true); void load(true) }}>
+              <Wrench size={13} /> Ouvrir le gestionnaire
+            </button>
+          </Satellite>
+
+          <Satellite
+            id="security"
+            index={5}
+            code="SÉCURITÉ"
+            title="Sécurité & historique"
+            short="SÉCURITÉ"
+            icon={<ShieldCheck size={15} />}
+            open={!closed.security}
+            onToggle={() => toggleSat('security')}
+          >
+            <SecurityPanel
+              dashboard={dashboard}
+              historyCount={dashboard?.history_count ?? history.length}
+              onHistory={() => { setHistoryOpen(true); void load(true) }}
+              onSettings={() => { setSettingsOpen(true); void load(true) }}
+            />
+          </Satellite>
+        </div>
+
+        <button type="button" className="orbit-toggle" onClick={toggleOrbit} aria-pressed={allClosed}>
+          {allClosed ? <><Command size={14} /> DÉPLOYER LES SATELLITES</> : <><History size={14} /> MODE ORBITE</>}
+        </button>
+
+        <VisionPip
+          vision={dashboard?.vision ?? null}
+          open={visionOpen}
+          onClose={() => setVisionOpen(false)}
+          onStop={() => void toggleVision()}
+        />
+      </main>
+
+      <FocusSheet
+        open={conversationOpen}
+        onClose={() => setConversationOpen(false)}
+        eyebrow="JARVIS / SATELLITE 01"
+        title="Console de dialogue — volet complet"
+      >
+        <div className="focus-conversation">{renderConversation(false)}</div>
+      </FocusSheet>
       <ModuleSheet open={modulesOpen} onClose={() => setModulesOpen(false)} profiles={profiles} notice={notice} onInstall={(profile) => void install(profile)} />
       <HistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} entries={history} />
       <ToolsSheet

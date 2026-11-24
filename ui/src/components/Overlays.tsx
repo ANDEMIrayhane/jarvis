@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Check, Clock3, Download, History, KeyRound, Mic2, Search, Settings2, ShieldCheck, X } from 'lucide-react'
 import type { AuditEntry, HotkeyInfo, ModelInfo, Profile, ProviderInfo, ToolsInfo, VisionInfo } from '../types'
 
@@ -6,7 +7,7 @@ import type { AuditEntry, HotkeyInfo, ModelInfo, Profile, ProviderInfo, ToolsInf
  *  Le rappel de fermeture est gardé dans une ref : sinon, chaque rendu du
  *  parent recréerait la fonction et volerait le focus d'un champ en cours
  *  de saisie. */
-function useSheet(open: boolean, onClose: () => void) {
+export function useSheet(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -20,6 +21,39 @@ function useSheet(open: boolean, onClose: () => void) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open])
   return ref
+}
+
+/** Volet de déploiement générique : utilisé pour passer un satellite en
+ *  plein écran sans dupliquer la gestion Échap / focus. */
+export function FocusSheet({
+  open,
+  onClose,
+  eyebrow,
+  title,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  eyebrow: string
+  title: string
+  children: ReactNode
+}) {
+  const sheetRef = useSheet(open, onClose)
+  if (!open) return null
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={title} onMouseDown={onClose}>
+      <div ref={sheetRef} tabIndex={-1} className="sheet focus-sheet" onMouseDown={(event) => event.stopPropagation()}>
+        <header className="sheet-head">
+          <div>
+            <span className="eyebrow">{eyebrow}</span>
+            <h2>{title}</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+        </header>
+        {children}
+      </div>
+    </div>
+  )
 }
 
 type ModulesProps = {
@@ -337,22 +371,25 @@ type VisionProps = {
   open: boolean
   onClose: () => void
   onStop: () => void
+  confidence?: number
 }
 
-export function VisionPip({ vision, open, onClose, onStop }: VisionProps) {
+export function VisionPip({ vision, open, onClose, onStop, confidence }: VisionProps) {
   if (!open) return null
   return (
-    <aside className="vision-pip" aria-label="Buffer OCR">
+    <aside className="vision-pip" aria-label="Flux OCR local">
       <header>
-        <span><i className={vision?.enabled ? 'live' : ''} /> VISION / OCR</span>
-        <button className="icon-button" onClick={onClose} aria-label="Masquer"><X size={14} /></button>
+        <span><i className={vision?.enabled ? 'live' : ''} /> PIP / VISION OCR</span>
+        <button type="button" className="icon-button" onClick={onClose} aria-label="Masquer"><X size={14} /></button>
       </header>
       <div className="vision-screen">
+        <div className="vision-reticle" aria-hidden="true"><span /><span /><span /><span /></div>
         {vision?.error ? <p className="vision-error">{vision.error}</p> : vision?.text ? <pre>{vision.text}</pre> : <span className="vision-placeholder">Aucune capture. L'écran n'est jamais transmis.</span>}
       </div>
       <footer>
         <span>{vision?.enabled ? 'CAPTURE ACTIVE · LOCAL' : 'INACTIF'}</span>
-        {vision?.enabled && <button className="tiny" onClick={onStop}>Arrêter</button>}
+        <span title="Le moteur OCR local ne fournit pas de score de confiance">CONFIANCE · {confidence === undefined ? '—' : `${Math.round(confidence)}%`}</span>
+        {vision?.enabled && <button type="button" className="tiny" onClick={onStop}>Arrêter</button>}
       </footer>
     </aside>
   )

@@ -58,7 +58,9 @@ Le contenu de ces travaux est dans `main` (même commit que la branche de refont
 - `src/App.tsx` : état global, poll du bus toutes les 900 ms, actions.
 - `src/components/Presence.tsx` : noyau animé selon l’état backend.
 - `src/components/Conversation.tsx` : messages, micro, confirmation.
-- `src/components/SystemBar.tsx` : télémétrie et raccourcis locaux.
+- `src/components/Globe.tsx` : globe de losanges Canvas 2D piloté par l'état du bus.
+- `src/components/Satellites.tsx` : satellites orbitaux et panneaux HUD (monitoring, fournisseurs, modules, sécurité).
+- `src/components/SystemBar.tsx` : télémétrie et raccourcis locaux (composant historique conservé).
 - `src/components/Overlays.tsx` : modules, réglages fournisseur, PIP OCR.
 - `src/api.ts` : appel de `window.pywebview.api`, mode `APERÇU` sans pont.
 - `src/styles.css` : design system complet, responsive et `prefers-reduced-motion`.
@@ -71,6 +73,14 @@ Le frontend ne contient aucun endpoint IA et aucune clé. Un test d’architectu
 Branche locale `ui/refonte-console-2026-11` (non poussée, non fusionnée). Hiérarchie recentrée sur la conversation, qui occupe désormais la colonne large ; état du noyau compact ; textes agrandis et surfaces plus calmes, avec la signature corail conservée. Côté comportement : navigation active selon le panneau ouvert, lien d’évitement, panneaux modaux fermables avec Échap et focalisés à l’ouverture, suivi de la réponse en flux sans forcer le défilement d’une personne remontée dans l’historique. Le pont `pywebview`, le bus d’événements et les règles de sécurité sont inchangés.
 
 Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 57 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire.
+
+### Console tactique — itération 2 (novembre 2026)
+
+Même branche `ui/refonte-console-2026-11`. L'interface devient une console « centre de contrôle » : globe de 360 losanges dessiné en Canvas 2D (`ui/src/components/Globe.tsx`) piloté par les cinq états du bus, cinq satellites orbitaux repliables (`ui/src/components/Satellites.tsx`), filaments SVG, PIP OCR permanent et barre supérieure système. Palette graphite/carmin/rubis, grille technique 24 px, verre fumé, aucune police distante. Le pont `pywebview`, les événements et les règles de sécurité restent inchangés.
+
+Spécification, choix de conception et idées d'amélioration priorisées : `docs/UI_TACTIQUE_2026-11.md`.
+
+Vérifications ajoutées : build OK, 57 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet) fonctionnelles.
 
 ## 5. Contrat Python ↔ JavaScript
 
