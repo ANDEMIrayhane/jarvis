@@ -66,6 +66,12 @@ La refonte complète est implémentée sur la branche de travail :
 
 Le frontend ne contient aucun endpoint IA et aucune clé. Un test d’architecture le vérifie.
 
+### Refonte de l’interface — novembre 2026
+
+Branche locale `ui/refonte-console-2026-11` (non poussée, non fusionnée). Hiérarchie recentrée sur la conversation, qui occupe désormais la colonne large ; état du noyau compact ; textes agrandis et surfaces plus calmes, avec la signature corail conservée. Côté comportement : navigation active selon le panneau ouvert, lien d’évitement, panneaux modaux fermables avec Échap et focalisés à l’ouverture, suivi de la réponse en flux sans forcer le défilement d’une personne remontée dans l’historique. Le pont `pywebview`, le bus d’événements et les règles de sécurité sont inchangés.
+
+Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 57 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire.
+
 ## 5. Contrat Python ↔ JavaScript
 
 `DesktopApi` expose :
