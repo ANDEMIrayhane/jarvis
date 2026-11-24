@@ -1,45 +1,99 @@
+"""Synthèse vocale Piper et lecture interruptible.
+
+Contrairement à l'ancienne version, le sous-processus n'est plus lancé en
+`subprocess.run` bloquant : chaque phrase est synthétisée puis lue avec
+sounddevice, et `stop()` interrompt réellement la lecture en cours.
+"""
+
 from __future__ import annotations
 
-import os
 from pathlib import Path
-import subprocess
+from threading import Event, Thread
 import tempfile
-from threading import Lock, Thread
-from typing import Callable
+from time import monotonic
+from typing import Any
+
+from .events import EventBus
+from .voice import PiperSynthesizer, sentence_chunks
 
 
 class PiperSpeaker:
-    def __init__(self, voice_model: str | None = None) -> None:
-        self.voice_model=voice_model or os.getenv("JARVIS_PIPER_MODEL", ""); self.on_state: Callable[[str], None] | None=None; self._process: subprocess.Popen | None=None; self._lock=Lock()
+    def __init__(
+        self,
+        voice_model: str | Path | None = None,
+        bus: EventBus | None = None,
+        synthesizer: PiperSynthesizer | None = None,
+    ) -> None:
+        self.model_path = Path(voice_model) if voice_model else None
+        self.bus = bus
+        self.synthesizer = synthesizer or PiperSynthesizer(self.model_path)
+        self._stop = Event()
+        self._thread: Thread | None = None
 
     @property
-    def available(self) -> bool: return bool(self.voice_model and Path(self.voice_model).exists())
+    def available(self) -> bool:
+        return self.synthesizer.available
+
+    def _state(self, value: str) -> None:
+        if self.bus:
+            self.bus.emit("presence", value=value)
+
+    def _play(self, data: Any, sample_rate: int) -> None:
+        try:
+            import sounddevice as sd
+        except ImportError:
+            return
+        rate = sample_rate or 22_050
+        duration = len(data) / rate if hasattr(data, "__len__") else 0.0
+        deadline = monotonic() + duration
+        sd.stop()
+        sd.play(data, samplerate=rate)
+        try:
+            while not self._stop.is_set() and monotonic() < deadline:
+                self._stop.wait(0.05)
+        finally:
+            sd.stop()
 
     def speak(self, text: str) -> bool:
-        if not self.available or not text.strip(): return False
-        if self.on_state: self.on_state("speaking")
+        if not self.available or not text.strip():
+            return False
+        self._stop.clear()
+        self._state("speak")
+        success = False
         try:
-            with tempfile.TemporaryDirectory(prefix="jarvis-voice-") as tmp:
-                wav=Path(tmp)/"reply.wav"
-                process=subprocess.run(["piper","--model",self.voice_model,"--output_file",str(wav)],input=text,text=True,check=True,capture_output=True)
-                if os.name == "nt":
-                    import winsound
-                    with self._lock: self._process=None
-                    winsound.PlaySound(str(wav),winsound.SND_FILENAME)
-                return process.returncode == 0
-        except (OSError, subprocess.SubprocessError): return False
+            with tempfile.TemporaryDirectory(prefix="jarvis-voice-") as folder:
+                for index, sentence in enumerate(sentence_chunks(text)):
+                    if self._stop.is_set():
+                        break
+                    wav = Path(folder) / f"reply-{index}.wav"
+                    ok, sample_rate = self.synthesizer.synthesize_wav(sentence, wav)
+                    if not ok or self._stop.is_set():
+                        continue
+                    try:
+                        import soundfile as sf
+
+                        data, rate = sf.read(wav, dtype="float32")
+                    except Exception:
+                        continue
+                    self._play(data, rate or sample_rate)
+                    success = True
+        except Exception:
+            success = False
         finally:
-            if self.on_state: self.on_state("idle")
+            self._state("idle")
+        return success
 
     def speak_async(self, text: str) -> None:
-        Thread(target=self.speak, args=(text,), daemon=True, name="jarvis-speech").start()
+        self.stop()
+        self._thread = Thread(target=self.speak, args=(text,), daemon=True, name="jarvis-speech")
+        self._thread.start()
 
     def stop(self) -> None:
-        with self._lock:
-            if self._process and self._process.poll() is None: self._process.terminate()
-        if os.name == "nt":
-            try:
-                import winsound
-                winsound.PlaySound(None, winsound.SND_PURGE)
-            except Exception: pass
-        if self.on_state: self.on_state("idle")
+        self._stop.set()
+        try:
+            import sounddevice as sd
+
+            sd.stop()
+        except Exception:
+            pass
+        self._state("idle")

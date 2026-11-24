@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "refonte/**"
+  pull_request:
+
+jobs:
+  verify:
+    name: Backend + interface
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install backend test dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Compile backend
+        run: python -m compileall -q src
+
+      - name: Backend tests
+        run: python -m pytest -q
+
+      - name: Install UI dependencies
+        working-directory: ui
+        run: npm ci --no-audit --no-fund
+
+      - name: Build UI
+        working-directory: ui
+        run: npm run build
+
+      - name: Check built UI is committed
+        run: git diff --exit-code -- src/jarvis/web

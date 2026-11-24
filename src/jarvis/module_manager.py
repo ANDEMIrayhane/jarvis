@@ -1,12 +1,17 @@
+"""Gestionnaire de profils : détection, installation confirmée, vérification.
+
+Aucune installation n'est automatique. L'utilisateur ouvre le gestionnaire,
+voit ce qui manque et confirme explicitement chaque profil.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 import importlib.util
-import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 
@@ -25,10 +30,10 @@ PROFILES: tuple[ModuleProfile, ...] = (
     ModuleProfile("desktop", "Desktop", "Fenêtre native et pont local", "desktop", ("webview",)),
     ModuleProfile("audio", "Audio", "Microphone et transcription Whisper", "audio", ("sounddevice", "soundfile", "faster_whisper")),
     ModuleProfile("tts", "Voix", "Synthèse vocale Piper", "tts", ("piper",)),
-    ModuleProfile("vision", "Vision", "OCR local de l’écran (opt-in)", "vision", ("mss", "PIL", "pytesseract"), ("tesseract",)),
+    ModuleProfile("vision", "Vision", "OCR local de l'écran (opt-in)", "vision", ("mss", "PIL", "pytesseract"), ("tesseract",)),
     ModuleProfile("monitoring", "Monitoring", "État du PC et réseau local", "monitor", ("psutil",)),
     ModuleProfile("local_ai", "IA locale", "Connexion à Ollama", "llm", ("ollama",), ("ollama",)),
-    ModuleProfile("online_ai", "IA en ligne", "Fournisseurs API configurables", "", ("httpx",)),
+    ModuleProfile("online_ai", "IA en ligne", "Fournisseurs API et coffre à clés", "secrets", ("keyring",)),
     ModuleProfile("automation", "Automatisation", "Souris et clavier contrôlés", "automation", ("pyautogui",)),
 )
 
@@ -40,14 +45,18 @@ class ModuleManager:
 
     @staticmethod
     def _python_available(name: str) -> bool:
-        return importlib.util.find_spec(name) is not None
+        try:
+            return importlib.util.find_spec(name) is not None
+        except (ImportError, ValueError):
+            return False
 
-    def _tesseract_available(self) -> bool:
-        return bool(shutil.which("tesseract"))
+    @staticmethod
+    def _command_available(name: str) -> bool:
+        return shutil.which(name) is not None
 
     def status(self, profile: ModuleProfile) -> dict[str, Any]:
         missing_python = [name for name in profile.python_modules if not self._python_available(name)]
-        missing_commands = [name for name in profile.commands if not (self._tesseract_available() if name == "tesseract" else shutil.which(name))]
+        missing_commands = [name for name in profile.commands if not self._command_available(name)]
         available = not missing_python and not missing_commands
         return {
             "key": profile.key,
@@ -61,8 +70,11 @@ class ModuleManager:
         }
 
     def list_profiles(self) -> dict[str, Any]:
-        profiles = [self.status(profile) for profile in PROFILES]
-        return {"profiles": profiles, "python": sys.executable, "last_install": self._last_install}
+        return {
+            "profiles": [self.status(profile) for profile in PROFILES],
+            "python": sys.executable,
+            "last_install": self._last_install,
+        }
 
     def _find(self, key: str) -> ModuleProfile:
         for profile in PROFILES:
@@ -77,28 +89,54 @@ class ModuleManager:
         profile = self._find(key)
         before = self.status(profile)
         if before["available"]:
-            result = {"ok": True, "code": "already_ready", "message": f"{profile.label} est déjà prêt.", "verification": before}
-            self._last_install = result
-            return result
-        if not confirmed:
-            result = {"ok": False, "code": "confirmation_required", "message": f"Confirme l’installation du module {profile.label}.", "verification": before}
-            self._last_install = result
-            return result
-
-        requirement = f"-e {self.project_root}[{profile.extra}]" if profile.extra else "-e ."
-        command = [sys.executable, "-m", "pip", "install", "-e", f".[{profile.extra}]" if profile.extra else "."]
-        try:
-            completed = subprocess.run(command, cwd=self.project_root, capture_output=True, text=True, timeout=900)
-        except subprocess.TimeoutExpired:
-            result = {"ok": False, "code": "install_timeout", "message": "L’installation a dépassé 15 minutes. Vérifie ta connexion puis réessaie.", "command": requirement}
-            self._last_install = result
-            return result
-
-        verification = self.status(profile)
-        if completed.returncode == 0 and verification["available"]:
-            result = {"ok": True, "code": "installed", "message": f"Module {profile.label} installé et vérifié.", "verification": verification}
+            result = {
+                "ok": True,
+                "code": "already_ready",
+                "message": f"{profile.label} est déjà prêt.",
+                "verification": before,
+            }
+        elif not confirmed:
+            result = {
+                "ok": False,
+                "code": "confirmation_required",
+                "message": f"Confirme l'installation du module {profile.label}.",
+                "verification": before,
+            }
         else:
-            detail = (completed.stderr or completed.stdout or "Erreur inconnue").strip().splitlines()[-1]
-            result = {"ok": False, "code": "install_failed", "message": f"Installation impossible : {detail}", "verification": verification}
+            requirement = f".[{profile.extra}]" if profile.extra else "."
+            command = [sys.executable, "-m", "pip", "install", "-e", requirement]
+            try:
+                completed = subprocess.run(
+                    command,
+                    cwd=self.project_root,
+                    capture_output=True,
+                    text=True,
+                    timeout=900,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                result = {
+                    "ok": False,
+                    "code": "install_timeout",
+                    "message": "L'installation a dépassé 15 minutes. Vérifie ta connexion puis réessaie.",
+                    "command": requirement,
+                }
+            else:
+                verification = self.status(profile)
+                if completed.returncode == 0 and verification["available"]:
+                    result = {
+                        "ok": True,
+                        "code": "installed",
+                        "message": f"Module {profile.label} installé et vérifié.",
+                        "verification": verification,
+                    }
+                else:
+                    detail = (completed.stderr or completed.stdout or "Erreur inconnue").strip().splitlines()[-1]
+                    result = {
+                        "ok": False,
+                        "code": "install_failed",
+                        "message": f"Installation impossible : {detail[:200]}",
+                        "verification": verification,
+                    }
         self._last_install = result
         return result

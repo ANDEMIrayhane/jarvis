@@ -1,171 +1,143 @@
 # Contexte de travail — Jarvis
 
-## 1. Mission du projet
+## 1. Mission
 
-Jarvis est un assistant personnel vocal local pour Windows, destiné à un utilisateur francophone au Bénin. Le projet doit rester fonctionnel, compréhensible pour un utilisateur non technique et sûr : Jarvis peut aider à dialoguer, écouter, parler, observer localement l’écran avec OCR opt-in, surveiller l’état du PC et préparer des missions contrôlées.
+Jarvis est un assistant personnel vocal **local** pour Windows, destiné à un utilisateur francophone au Bénin. Il doit rester fonctionnel, compréhensible pour une personne non technique et sûr : dialogue, écoute, parole, OCR opt-in, télémétrie locale et missions contrôlées.
 
-Le dépôt GitHub est privé : `https://github.com/ANDEMIrayhane/jarvis`. La branche de travail principale est `main`.
+Dépôt privé : `https://github.com/ANDEMIrayhane/jarvis`. Branche de référence : `main`. Travaux de refonte en cours sur `refonte/assistant-local-2026`, non poussés.
 
-## 2. État connu au 24 novembre 2026
+## 2. État au 24 novembre 2026
 
-La base Python fonctionne et les tests passent. La fenêtre desktop utilise pywebview et charge une interface React compilée par Vite dans `src/jarvis/web`. La dernière refonte visuelle introduit un cockpit orbital sombre et carmin : globe SVG 2.5D facetté, satellites interactifs, états veille/écoute/réflexion/parole/erreur, filaments d’action et PIP OCR.
+La refonte complète est implémentée sur la branche de travail :
 
-Derniers commits de référence :
+- backend découpé en modules à responsabilité unique, avec `EventBus` et `DesktopApi` dédiés ;
+- pont JSON totalement couvert par des tests de contrat ;
+- états d’interface réellement émis par le backend (`idle`, `listen`, `think`, `speak`, `error`) ;
+- nouvelle console React/TypeScript/Vite/Motion/lucide, versions épinglées ;
+- interruption Piper effective, OCR alimenté par `dashboard.vision.text`, compteurs réels ;
+- offline gate renforcé : Ollama distant refusé hors ligne ;
+- CI GitHub Actions ajoutée ;
+- **48 tests verts**, `compileall` OK, build UI OK.
 
-- `839141f` — `feat: add interactive orbital command interface`
-- `f49f7a8` — `chore: ignore local UI dependencies`
-- `282a46e` — `feat: add module manager and React umbra console`
+`main` n’est pas modifiée par ces travaux. Aucune publication ni fusion n’a été faite.
 
-Validation actuelle :
+## 3. Architecture backend
 
-- `npm run build` : réussi ;
-- `python -m pytest -q` : 12 tests réussis ;
-- `python -m compileall -q src` : réussi ;
-- `main` est synchronisée avec `origin/main`.
+`src/jarvis/` :
 
-## 3. Architecture
+| Fichier | Rôle |
+|---|---|
+|`events.py`|Bus d’événements borné et thread-safe|
+|`bridge.py`|`DesktopApi` : seule surface exposée à pywebview|
+|`config.py`|Configuration validée depuis l’environnement|
+|`assistant.py`|Moteur conversationnel, confirmations, mémoire, planification|
+|`commands.py`|Commandes explicites, validation de `/mode`|
+|`planner.py`|Classification simple / mission, sans exécution|
+|`actions.py`|Allowlist Windows, aucune interpolation de texte utilisateur|
+|`providers.py`|Routeur Ollama / OpenRouter / Anthropic / Gemini, garde hors ligne|
+|`credentials.py`|Coffre système `keyring`, jamais de clé dans un fichier|
+|`memory.py`|JSON local atomique, refus des clés, 100 faits max|
+|`metrics.py`|Compteurs d’actions cohérents|
+|`voice.py`|faster-whisper et Piper chargés paresseusement|
+|`audio.py`|Capture micro et erreurs structurées|
+|`speech.py`|Piper interruptible phrase par phrase|
+|`vision.py`|OCR local opt-in en thread|
+|`monitor.py`|CPU, mémoire, disque, réseau local|
+|`apps.py`|Inventaire des applications, sans lancement|
+|`module_manager.py`|9 profils, installation confirmée et revérifiée|
+|`desktop.py`|Fenêtre pywebview 1360×860, nettoyage à la fermeture|
+|`telegram_bot.py`|Surface optionnelle, allowlist d’IDs|
 
-### Backend Python
+## 4. Architecture frontend
 
-Le code est dans `src/jarvis/`.
+`ui/` : React 19, TypeScript strict, Vite 8, Motion 14, lucide-react 1.78. Versions épinglées, lockfile versionné.
 
-- `desktop.py` : fenêtre pywebview et API JavaScript-Python.
-- `assistant.py` : moteur conversationnel, mémoire, fournisseurs, planification et réponses.
-- `providers.py` : routeur Ollama, OpenRouter, Anthropic et Gemini.
-- `memory.py` : mémoire JSON locale des préférences et faits validés.
-- `planner.py` : distinction entre tâche simple et mission multi-étapes.
-- `actions.py` : allowlist d’actions Windows ; aucune commande shell arbitraire.
-- `metrics.py` : compteur d’actions.
-- `audio.py` : capture micro ; renvoie une erreur structurée si Audio est absent.
-- `voice.py` : adaptateurs faster-whisper et Piper.
-- `monitor.py` : CPU, mémoire, disque et réseau local.
-- `vision.py` : OCR local opt-in.
-- `apps.py` : inventaire des logiciels installés.
-- `module_manager.py` : profils, détection, installation confirmée et vérification.
+- `src/App.tsx` : état global, poll du bus toutes les 900 ms, actions.
+- `src/components/Presence.tsx` : noyau animé selon l’état backend.
+- `src/components/Conversation.tsx` : messages, micro, confirmation.
+- `src/components/SystemBar.tsx` : télémétrie et raccourcis locaux.
+- `src/components/Overlays.tsx` : modules, réglages fournisseur, PIP OCR.
+- `src/api.ts` : appel de `window.pywebview.api`, mode `APERÇU` sans pont.
+- `src/styles.css` : design system complet, responsive et `prefers-reduced-motion`.
+- `vite.config.ts` : sortie vers `../src/jarvis/web`, assets relatifs.
 
-### Frontend
+Le frontend ne contient aucun endpoint IA et aucune clé. Un test d’architecture le vérifie.
 
-Le code source est dans `ui/`.
+## 5. Contrat Python ↔ JavaScript
 
-- `ui/src/main.tsx` : application React TypeScript.
-- `ui/src/styles.css` : design, globe, satellites, PIP OCR et animations.
-- `ui/vite.config.ts` : build vers `../src/jarvis/web`.
-- `ui/package.json` : React, Motion, Vite et TypeScript.
+`DesktopApi` expose :
 
-Le frontend ne doit jamais appeler directement une API IA ou une clé secrète. Il appelle uniquement les méthodes exposées par pywebview via `window.pywebview.api`.
-
-## 4. Contrat de l’interface Python-JavaScript
-
-Méthodes exposées par `DesktopApi` :
-
-- `send_message(text)`
-- `stop_speaking()`
-- `listen()`
-- `get_dashboard()`
-- `get_actions()`
-- `get_installed_apps()`
-- `save_api_key(provider, api_key)`
-- `configure_provider(provider, model, online)`
-- `start_vision()` / `stop_vision()`
-- `get_modules()`
-- `verify_module(profile)`
-- `install_module(profile, confirmed)`
-
-Les retours sont des JSON. Une fonctionnalité absente doit renvoyer une réponse structurée comme :
-
-```json
-{
-  "ok": false,
-  "code": "module_missing",
-  "module": "audio",
-  "message": "Module audio absent. Ouvre le gestionnaire des modules pour l’installer.",
-  "action": "open_module_manager"
-}
+```text
+send_message(text)          stop_speaking()          listen()
+get_events()                get_dashboard()          get_actions()
+get_installed_apps()        save_api_key(provider, key)
+configure_provider(provider, model, online)          set_mode(online)
+start_vision()              stop_vision()
+get_modules()               verify_module(profile)   install_module(profile, confirmed)
+remember_fact(fact)         forget_fact(fact)
 ```
 
-Il ne faut jamais laisser apparaître une traceback Python dans l’interface utilisateur.
+Tout retour est une chaîne JSON valide. Les erreurs sont structurées :
+`ok`, `code`, `message`, éventuellement `module` et `action`. Aucune traceback n’est exposée. Le test `test_errors_are_structured_without_traceback` en garantit l’absence.
 
-## 5. Profils de modules
-
-Le gestionnaire couvre : Core, Desktop, Audio, Voix/TTS, Vision, Monitoring, IA locale, IA en ligne et Automatisation.
-
-Règle importante : aucune installation automatique au démarrage, au clic micro ou au clic sur une fonctionnalité. L’utilisateur doit ouvrir le gestionnaire et confirmer l’installation. L’installation utilise l’interpréteur courant avec `sys.executable -m pip install -e` puis réalise une vérification.
+Événements consommés par l’UI : `presence`, `provider:error`, `vision:update`, `vision:state`.
 
 ## 6. Règles de sécurité non négociables
 
-- Ne jamais exécuter une commande shell arbitraire dictée en langage naturel.
+- Aucune commande shell arbitraire dictée en langage naturel.
 - Toute action sensible demande une confirmation explicite.
-- Ne jamais placer une clé API dans Git, les logs, le frontend ou `memory.json`.
-- Le mode hors ligne ne doit appeler aucun fournisseur distant.
-- L’OCR est désactivé par défaut et reste local.
-- Le monitoring réseau est limité à l’ordinateur local.
-- L’automatisation souris/clavier doit rester contrôlée, limitée, confirmée et interruptible.
-- Ne pas ajouter une fonctionnalité importante sans test ou scénario d’usage.
+- Aucune clé API dans Git, les logs, le frontend ou `memory.json`.
+- Mode hors ligne : fournisseurs distants bloqués **et** base Ollama distante refusée.
+- OCR désactivé par défaut, capture locale, arrêt immédiat.
+- Monitoring réseau limité à l’ordinateur local.
+- Automatisation souris/clavier non implémentée à ce stade.
+- Aucune fonctionnalité importante sans test ou scénario d’usage.
 
-## 7. Procédure fiable sur Windows
+Détail : [`docs/SECURITY.md`](docs/SECURITY.md).
 
-Depuis le clone local :
+## 7. Procédure Windows
 
 ```powershell
 cd C:\Users\ADMIN\jarvis
-git fetch origin
-git switch main
-git reset --hard origin/main
-
-\.venv\Scripts\python.exe -m pip install -e ".[desktop,dev]"
+.\.venv\Scripts\python.exe -m pip install -e ".[desktop,monitor,secrets,dev]"
 cd ui
-npm install
+npm ci
 npm run build
 cd ..
-Get-Process python,pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
-\.venv\Scripts\python.exe -m jarvis.desktop
+.\.venv\Scripts\python.exe -m jarvis.desktop
 ```
-
-Le lancement recommandé est `\.venv\Scripts\python.exe -m jarvis.desktop`, pas `jarvis-desktop` seul. Cela évite de lancer un ancien script installé dans un autre Python.
 
 Vérification :
 
 ```powershell
 git log -1 --oneline
-\.venv\Scripts\python.exe -c "import sys, jarvis; print(sys.executable); print(jarvis.__file__)"
+.\.venv\Scripts\python.exe -c "import sys, jarvis; print(sys.executable); print(jarvis.__file__)"
 ```
 
 Le paquet doit pointer vers `C:\Users\ADMIN\jarvis\src\jarvis`.
 
 ## 8. Validation avant commit
 
-Depuis la racine du dépôt :
-
 ```powershell
 cd ui
+npm ci
 npm run build
 cd ..
 python -m pytest -q
 python -m compileall -q src
-```
-
-Avant de pousser :
-
-```powershell
-git status
 git diff --check
-git log -1 --oneline
-git push origin main
 ```
 
-Ne versionner ni `ui/node_modules/`, ni `.venv/`, ni les clés, ni les modèles lourds.
+La CI reproduit ces étapes sur Ubuntu avec Python 3.11 et Node 22. Ne pas pousser ni fusionner `main` sans validation humaine sur le PC Windows cible.
 
 ## 9. Priorités suivantes
 
-1. Faire tester la nouvelle interface sur le vrai PC Windows de l’utilisateur.
-2. Confirmer que pywebview charge bien les fichiers compilés et que le commit affiché correspond à `839141f` ou à un commit ultérieur.
-3. Tester le microphone absent, l’installation Audio, la transcription faster-whisper et l’interruption Piper.
-4. Corriger les éventuels problèmes de mise à l’échelle ou de compatibilité WebView2.
-5. Ajouter des tests de contrat pour chaque erreur utilisateur et pour les états du dashboard.
-6. Ne passer à l’automatisation souris/clavier avancée qu’après stabilisation du texte, de l’audio et des confirmations.
+1. Faire valider la nouvelle fenêtre sur le vrai poste Windows (WebView2, scaling, fermeture propre).
+2. Tester micro absent, installation Audio, transcription faster-whisper et interruption Piper.
+3. Tester le coffre `keyring`, la rotation de clé et Tesseract français.
+4. Après validation seulement : fusion de la branche de refonte dans `main`, puis distribution.
+5. Ne pas démarrer l’automatisation souris/clavier avant stabilisation du texte, de l’audio et des confirmations.
 
 ## 10. Consigne pour une future IA
 
-Commence par lire `CONTEXTE.md`, `README.md`, `pyproject.toml`, `src/jarvis/desktop.py`, `src/jarvis/module_manager.py` et `ui/src/main.tsx`. Vérifie l’état Git avant toute modification. Ne suppose pas que `jarvis-desktop` pointe vers le bon environnement Windows : recommande explicitement `\.venv\Scripts\python.exe -m jarvis.desktop` pour le diagnostic.
-
-Préserve le pont pywebview et les règles de sécurité. Avant de modifier le design, lance le build Vite ; avant de modifier le backend, lance les tests. Publie sur `main` uniquement après validation et documente toute nouvelle décision dans le README ou ce fichier.
+Lire d’abord `README.md`, ce fichier, `docs/SECURITY.md`, `docs/COMMANDS.md`, `pyproject.toml`, `src/jarvis/bridge.py` et `ui/src/App.tsx`. Vérifier l’état Git avant toute modification. Préserver le pont pywebview, le bus d’événements et les règles de sécurité. Après une modification UI, reconstruire avec `npm run build`. Après une modification backend, lancer `pytest`. Ne jamais inventer de valeur pour une décision produit absente et ne jamais publier sans accord explicite.
