@@ -28,9 +28,45 @@ Jarvis déclare `tzdata` comme dépendance obligatoire. Cela corrige les install
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[desktop,monitor,secrets,dev]"
-jarvis-desktop
+\.venv\Scripts\python.exe -m pip install -e ".[desktop,monitor,secrets,dev]"
+\.venv\Scripts\python.exe -m jarvis.desktop
 ```
+
+### Mettre à jour un clone Windows existant
+
+Depuis PowerShell, utilise le dépôt comme répertoire courant et force uniquement la branche locale `main` à suivre `origin/main` :
+
+```powershell
+cd C:\Users\ADMIN\jarvis
+git fetch origin
+git switch main
+git reset --hard origin/main
+```
+
+La commande `git reset --hard origin/main` supprime les modifications locales suivies par Git. Sauvegarde-les avec `git stash push -u` avant cette commande si nécessaire. Elle ne supprime pas `.venv`, qui est ignoré par Git.
+
+Ensuite, reconstruis l’interface et lance Jarvis avec **le Python de l’environnement virtuel**, afin d’éviter un ancien `jarvis-desktop` installé globalement :
+
+```powershell
+cd C:\Users\ADMIN\jarvis
+\.venv\Scripts\python.exe -m pip install -e ".[desktop,dev]"
+cd ui
+npm install
+npm run build
+cd ..
+Get-Process python,pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
+\.venv\Scripts\python.exe -m jarvis.desktop
+```
+
+Pour vérifier que les bonnes copies sont utilisées :
+
+```powershell
+git log -1 --oneline
+\.venv\Scripts\python.exe -c "import sys, jarvis; print(sys.executable); print(jarvis.__file__)"
+where.exe jarvis-desktop
+```
+
+Le commit de la refonte orbitale est `839141f`. Le chemin du paquet doit pointer vers `C:\Users\ADMIN\jarvis\src\jarvis`, et non vers un autre dossier Python.
 
 L’interface est construite avec React, TypeScript, Vite et Motion, puis embarquée dans pywebview. Pour reconstruire les ressources après une modification de l’interface :
 
@@ -106,14 +142,14 @@ Les tests couvrent actuellement les commandes, confirmations, mémoire locale, p
 12 tests passed
 ```
 
-La syntaxe JavaScript et le packaging des ressources HTML/CSS sont également vérifiés.
+La syntaxe TypeScript/Vite, le build des ressources HTML/CSS et le packaging des ressources web sont également vérifiés.
 
 ## État vérifié du projet
 
-Dernière vérification locale :
+Dernière vérification locale du dépôt :
 
 ```text
-10 tests passed
+12 tests passed
 main == origin/main
 ```
 
