@@ -82,3 +82,13 @@ Jarvis s’adapte aussi aux petites fenêtres.
 Une fois Jarvis ouvert, tapez `/help` pour voir les commandes. Le catalogue complet est dans [COMMANDS.md](COMMANDS.md) et les règles de sécurité dans [SECURITY.md](SECURITY.md).
 
 La méthode manuelle pour les personnes à l’aise en ligne de commande reste documentée dans le [README](../README.md), section 4.
+
+## 7. Ce que Jarvis sait faire en plus
+
+- **Outils** : notes, tâches, rappels et agenda restent sur votre ordinateur. Vous pouvez aussi chercher un mot dans un dossier sans modifier les fichiers.
+- **Historique** : vous voyez ce que Jarvis a proposé, ce que vous avez confirmé ou annulé, et le résultat. Aucune clé n'y est écrite.
+- **Mission** : pour une demande avec plusieurs étapes, Jarvis les affiche et attend votre accord pour chacune. Vous pouvez annuler la dernière étape si vous le souhaitez.
+- **Voix et modèles** : les réglages permettent de choisir une voix Piper installée et un modèle Ollama déjà présent, ou d'en télécharger un après confirmation.
+- **Micro et parole** : l'écoute s'arrête quand vous vous taisez, et parler pendant la réponse interrompt la voix.
+
+Le détail technique est dans [`VAGUE_1_2.md`](VAGUE_1_2.md) et le catalogue des commandes dans [`COMMANDS.md`](COMMANDS.md).

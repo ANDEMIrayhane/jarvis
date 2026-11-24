@@ -22,6 +22,22 @@ BRIDGE_METHODS = (
     "install_module",
     "remember_fact",
     "forget_fact",
+    "get_history",
+    "get_models",
+    "pull_model",
+    "set_model",
+    "set_voice",
+    "set_vad",
+    "get_hotkey",
+    "start_hotkey",
+    "stop_hotkey",
+    "get_tools",
+    "tool_action",
+    "tool_undo",
+    "get_mission",
+    "mission_next",
+    "mission_undo",
+    "mission_cancel",
 )
 
 
@@ -41,6 +57,12 @@ def test_every_bridge_method_returns_valid_json(settings):
         "install_module": ("audio", False),
         "remember_fact": ("Fait de test",),
         "forget_fact": ("Fait de test",),
+        "pull_model": ("qwen2.5:3b", False),
+        "set_model": ("qwen2.5:3b",),
+        "set_voice": ("absent.onnx",),
+        "set_vad": (True,),
+        "tool_action": ("task_list",),
+        "tool_undo": ("inconnu:0",),
     }
     for name in BRIDGE_METHODS:
         result = decode(getattr(api, name)(*arguments.get(name, ())))

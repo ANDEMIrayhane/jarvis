@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { Check, KeyRound, Settings2, ShieldCheck, X } from 'lucide-react'
-import type { Profile, ProviderInfo, VisionInfo } from '../types'
+import { useEffect, useState } from 'react'
+import { Check, Clock3, Download, History, KeyRound, Mic2, Search, Settings2, ShieldCheck, X } from 'lucide-react'
+import type { AuditEntry, HotkeyInfo, ModelInfo, Profile, ProviderInfo, ToolsInfo, VisionInfo } from '../types'
 
 type ModulesProps = {
   open: boolean
@@ -55,29 +55,188 @@ export function ModuleSheet({ open, onClose, profiles, notice, onInstall }: Modu
   )
 }
 
+type HistoryProps = {
+  open: boolean
+  onClose: () => void
+  entries: AuditEntry[]
+}
+
+export function HistorySheet({ open, onClose, entries }: HistoryProps) {
+  if (!open) return null
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label="Historique local" onMouseDown={onClose}>
+      <div className="sheet" onMouseDown={(event) => event.stopPropagation()}>
+        <header className="sheet-head">
+          <div>
+            <span className="eyebrow">JARVIS / AUDIT LOCAL</span>
+            <h2><History size={19} /> Historique</h2>
+            <p>Propositions, confirmations, annulations et résultats. Aucune clé n'est enregistrée ici.</p>
+          </div>
+          <button className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+        </header>
+        {entries.length === 0 ? (
+          <p className="empty-note">Aucun événement pour le moment.</p>
+        ) : (
+          <div className="history-list">
+            {entries.map((entry, index) => (
+              <div className="history-row" key={index}>
+                <span className="history-dot" />
+                <div>
+                  <strong>{entry.event}</strong>
+                  <span>{entry.detail || '—'}</span>
+                  <small>{entry.at}</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <footer className="sheet-foot"><ShieldCheck size={14} /> Fichier local : audit.jsonl · lecture seule depuis l'interface.</footer>
+      </div>
+    </div>
+  )
+}
+
+type ToolsProps = {
+  open: boolean
+  onClose: () => void
+  tools: ToolsInfo | null
+  onAction: (name: string, argument: string, extra?: string) => void
+}
+
+export function ToolsSheet({ open, onClose, tools, onAction }: ToolsProps) {
+  const [note, setNote] = useState('')
+  const [task, setTask] = useState('')
+  const [reminderText, setReminderText] = useState('')
+  const [due, setDue] = useState('')
+  const [eventTitle, setEventTitle] = useState('')
+  const [start, setStart] = useState('')
+  const [folder, setFolder] = useState('')
+  const [query, setQuery] = useState('')
+  if (!open) return null
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label="Outils locaux" onMouseDown={onClose}>
+      <div className="sheet wide" onMouseDown={(event) => event.stopPropagation()}>
+        <header className="sheet-head">
+          <div>
+            <span className="eyebrow">JARVIS / OUTILS LOCAUX</span>
+            <h2>Votre organisation</h2>
+            <p>Tout reste sur cet ordinateur, dans {tools?.data_dir ?? 'votre dossier Jarvis'}.</p>
+          </div>
+          <button className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+        </header>
+        <div className="tools-grid">
+          <section className="tool-block">
+            <h3><Check size={15} /> Notes</h3>
+            <p>{tools?.notes ?? 0} ligne(s) dans notes.md</p>
+            <textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Une idée à garder…" rows={2} />
+            <button className="tiny primary" disabled={!note.trim()} onClick={() => { onAction('note', note); setNote('') }}>Enregistrer la note</button>
+          </section>
+          <section className="tool-block">
+            <h3><Check size={15} /> Tâches</h3>
+            {(tools?.tasks ?? []).slice(-6).map((item) => (
+              <div className="tool-row" key={item.id}>
+                <span className={item.done ? 'done' : ''}>{item.text}</span>
+                {!item.done && <button className="tiny" onClick={() => onAction('task_done', item.id)}>✓</button>}
+              </div>
+            ))}
+            <input value={task} onChange={(event) => setTask(event.target.value)} placeholder="Nouvelle tâche" />
+            <button className="tiny primary" disabled={!task.trim()} onClick={() => { onAction('task_add', task); setTask('') }}>Ajouter la tâche</button>
+          </section>
+          <section className="tool-block">
+            <h3><Clock3 size={15} /> Rappels</h3>
+            {(tools?.reminders ?? []).slice(-4).map((item) => (
+              <div className="tool-row" key={item.id}><span>{item.text}</span><small>{item.due}</small></div>
+            ))}
+            <input value={reminderText} onChange={(event) => setReminderText(event.target.value)} placeholder="Que faut-il rappeler ?" />
+            <input type="datetime-local" value={due} onChange={(event) => setDue(event.target.value)} aria-label="Date du rappel" />
+            <button className="tiny primary" disabled={!reminderText.trim() || !due} onClick={() => { onAction('reminder', `${reminderText.trim()}|${due}`); setReminderText(''); setDue('') }}>Ajouter le rappel</button>
+          </section>
+          <section className="tool-block">
+            <h3><Clock3 size={15} /> Agenda local</h3>
+            {(tools?.events ?? []).slice(-4).map((item) => (
+              <div className="tool-row" key={item.uid}><span>{item.title}</span><small>{item.start}</small></div>
+            ))}
+            <input value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} placeholder="Titre de l'événement" />
+            <input type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} aria-label="Date de l'événement" />
+            <button className="tiny" onClick={() => onAction('export_calendar', '')}>Exporter agenda.ics</button>
+            <button className="tiny primary" disabled={!eventTitle.trim() || !start} onClick={() => { onAction('calendar', `${eventTitle.trim()}|${start}`); setEventTitle(''); setStart('') }}>Ajouter l'événement</button>
+          </section>
+          <section className="tool-block span-two">
+            <h3><Search size={15} /> Rechercher dans un dossier</h3>
+            <p>Lecture seule, aucun fichier n'est modifié ni envoyé.</p>
+            <div className="tool-inline">
+              <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="C:\\Users\\Moi\\Documents" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Mot à chercher" />
+              <button className="tiny primary" disabled={!folder.trim() || query.trim().length < 2} onClick={() => onAction('search', `${folder.trim()}|${query.trim()}`)}>Chercher</button>
+            </div>
+          </section>
+        </div>
+        <footer className="sheet-foot"><ShieldCheck size={14} /> Aucune commande shell. Chaque outil peut être annulé depuis son jeton d'audit.</footer>
+      </div>
+    </div>
+  )
+}
+
 type SettingsProps = {
   open: boolean
   onClose: () => void
   provider: ProviderInfo | null
+  models: ModelInfo | null
+  hotkey: HotkeyInfo | null
   onSave: (provider: string, model: string, online: boolean) => void
   onKey: (provider: string, key: string) => void
+  onModel: (model: string) => void
+  onPull: (model: string, confirmed: boolean) => void
+  onVoice: (path: string) => void
+  onVad: (enabled: boolean) => void
+  onHotkey: (enabled: boolean) => void
 }
 
-export function SettingsSheet({ open, onClose, provider, onSave, onKey }: SettingsProps) {
+export function SettingsSheet({
+  open,
+  onClose,
+  provider,
+  models,
+  hotkey,
+  onSave,
+  onKey,
+  onModel,
+  onPull,
+  onVoice,
+  onVad,
+  onHotkey,
+}: SettingsProps) {
   const [name, setName] = useState(provider?.provider ?? 'ollama')
   const [model, setModel] = useState(provider?.model ?? 'qwen2.5:3b')
   const [online, setOnline] = useState(provider?.online ?? false)
   const [key, setKey] = useState('')
+  const [installModel, setInstallModel] = useState('')
+  const [confirmPull, setConfirmPull] = useState(false)
+  const [voice, setVoice] = useState(models?.current_voice ?? '')
+  const [vad, setVad] = useState(true)
+
+  useEffect(() => {
+    if (provider) {
+      setName(provider.provider)
+      setModel(provider.model)
+      setOnline(provider.online)
+    }
+    if (models) {
+      setVoice(models.current_voice)
+      if (!installModel && models.ollama.length) setInstallModel(models.ollama[0])
+    }
+  }, [open, provider, models])
 
   if (!open) return null
   const providers = provider?.supported ?? ['ollama', 'openrouter', 'anthropic', 'gemini']
+  const installed = [...new Set([...models?.ollama ?? [], model])]
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Réglages" onMouseDown={onClose}>
       <div className="sheet narrow" onMouseDown={(event) => event.stopPropagation()}>
         <header className="sheet-head">
           <div>
             <span className="eyebrow">JARVIS / RÉGLAGES</span>
-            <h2>Fournisseur & secrets</h2>
+            <h2>Fournisseur & modèles</h2>
             <p>Les clés vont dans le coffre système, jamais dans un fichier.</p>
           </div>
           <button className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
@@ -89,9 +248,47 @@ export function SettingsSheet({ open, onClose, provider, onSave, onKey }: Settin
           </select>
         </div>
         <div className="field">
-          <label htmlFor="model">Modèle</label>
+          <label htmlFor="model">Modèle utilisé</label>
           <input id="model" value={model} onChange={(event) => setModel(event.target.value)} />
         </div>
+        <div className="field">
+          <label htmlFor="installed-model">Modèles déjà sur le PC</label>
+          <div className="tool-inline">
+            <select id="installed-model" value={installed.includes(model) ? model : installed[0]} onChange={(event) => setModel(event.target.value)}>
+              {installed.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+            <button className="tiny" onClick={() => onModel(model)}>Utiliser</button>
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="download-model"><Download size={14} /> Télécharger un modèle Ollama</label>
+          <div className="tool-inline">
+            <input id="download-model" value={installModel} onChange={(event) => { setInstallModel(event.target.value); setConfirmPull(false) }} placeholder="qwen2.5:3b" />
+            {!confirmPull ? (
+              <button className="tiny" disabled={!installModel.trim()} onClick={() => setConfirmPull(true)}>Télécharger</button>
+            ) : (
+              <button className="tiny primary" onClick={() => { setConfirmPull(false); onPull(installModel.trim(), true) }}>Confirmer</button>
+            )}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="piper-voice">Voix Piper locale</label>
+          <div className="tool-inline">
+            <select id="piper-voice" value={voice} onChange={(event) => setVoice(event.target.value)}>
+              <option value="">Aucune voix installée</option>
+              {models?.voices.map((item) => <option key={item.path} value={item.path}>{item.name}</option>)}
+            </select>
+            <button className="tiny" disabled={!voice} onClick={() => onVoice(voice)}>Choisir</button>
+          </div>
+        </div>
+        <label className="toggle-row">
+          <input type="checkbox" checked={vad} onChange={(event) => { setVad(event.target.checked); onVad(event.target.checked) }} />
+          <span><Mic2 size={15} /> Arrêter l'écoute quand je me tais (VAD)</span>
+        </label>
+        <label className="toggle-row">
+          <input type="checkbox" checked={hotkey?.active ?? false} onChange={(event) => onHotkey(event.target.checked)} />
+          <span><Settings2 size={15} /> Raccourci Ctrl+Alt+J {hotkey?.available === false && '(module à installer)'}</span>
+        </label>
         <label className="toggle-row">
           <input type="checkbox" checked={online} onChange={(event) => setOnline(event.target.checked)} />
           <span><Settings2 size={15} /> Autoriser les appels en ligne</span>

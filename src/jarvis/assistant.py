@@ -5,21 +5,29 @@ Garanties conservées :
 - actions sensibles confirmées une par une ;
 - aucune clé API dans la mémoire, les réponses ou les journaux ;
 - fournisseurs distants bloqués en mode hors ligne.
+
+Les nouveaux outils locaux (notes, tâches, rappels, agenda, recherche) ne
+sont jamais déclenchés par du texte libre non explicite : ils passent par une
+commande `/` ou par une mission dont chaque étape est confirmée.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 
 from .actions import CATALOG, SafeActionExecutor
+from .audit import AuditLog
 from .commands import CommandRegistry
 from .config import Settings
 from .events import EventBus
 from .memory import MemoryStore
 from .metrics import Metrics
+from .missions import MissionRunner
 from .planner import TaskPlanner
 from .providers import ProviderRouter
 from .speech import PiperSpeaker
+from .tools import LocalTools
 
 SYSTEM_PROMPT = (
     "Tu es Jarvis, assistant personnel local, précis, bref et prudent. "
@@ -48,6 +56,9 @@ PROMPTS: dict[str, str] = {
     "shutdown": "Confirmer l'arrêt de Windows dans 30 secondes ?",
 }
 
+_MINUTES = re.compile(r"(\d{1,3})\s*minutes?", re.IGNORECASE)
+_ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+
 
 @dataclass(frozen=True)
 class AssistantReply:
@@ -56,6 +67,7 @@ class AssistantReply:
     pending_action: str | None = None
     kind: str = "simple"
     metrics: dict[str, object] | None = None
+    mission: dict[str, object] | None = None
 
 
 class JarvisAssistant:
@@ -66,6 +78,9 @@ class JarvisAssistant:
         memory: MemoryStore | None = None,
         providers: ProviderRouter | None = None,
         speaker: PiperSpeaker | None = None,
+        audit: AuditLog | None = None,
+        tools: LocalTools | None = None,
+        missions: MissionRunner | None = None,
     ) -> None:
         self.settings = settings or Settings.from_env()
         self.bus = bus or EventBus()
@@ -73,26 +88,140 @@ class JarvisAssistant:
         self.actions = SafeActionExecutor(self.metrics)
         self.commands = CommandRegistry(self.settings.timezone)
         self.memory = memory or MemoryStore(self.settings.memory_file)
+        data_dir = self.settings.memory_file.parent
+        self.audit = audit or AuditLog(data_dir / "audit.jsonl")
+        self.tools = tools or LocalTools(data_dir)
         self.providers = providers or ProviderRouter(self.settings, bus=self.bus)
         self.planner = TaskPlanner()
+        self.missions = missions or MissionRunner(self.tools, self.audit, bus=self.bus)
         self.speaker = speaker or PiperSpeaker(self.settings.piper_model, bus=self.bus)
         self.pending_action: str | None = None
 
-    def _reply(self, text: str, level: str = "info", pending: str | None = None, kind: str = "simple") -> AssistantReply:
+    def _reply(
+        self,
+        text: str,
+        level: str = "info",
+        pending: str | None = None,
+        kind: str = "simple",
+        mission: dict[str, object] | None = None,
+    ) -> AssistantReply:
         return AssistantReply(
             text=text,
             level=level,
             pending_action=pending,
             kind=kind,
             metrics=self.metrics.snapshot(),
+            mission=mission,
         )
+
+    def _outcome(self, result: dict[str, object]) -> AssistantReply:
+        level = "success" if result.get("ok") else "error"
+        if result.get("undo"):
+            self.audit.record("tool_reversible", str(result.get("message", "")), undo=str(result["undo"]))
+        return self._reply(str(result.get("message", "Opération terminée.")), level)
 
     def _confirm(self, action: str) -> AssistantReply:
         self.pending_action = action
+        self.audit.record("action_proposed", PROMPTS.get(action, action), action=action)
         return self._reply(
             f"{PROMPTS.get(action, 'Confirmer cette action ?')} Réponds « confirmer » ou « annuler ».",
             "warning",
             pending=action,
+        )
+
+    @staticmethod
+    def _minutes(argument: str) -> str | None:
+        match = _MINUTES.search(argument)
+        return match.group(1) if match else None
+
+    def _handle_tool(self, intent: str, argument: str) -> AssistantReply:
+        if intent == "tool_note":
+            return self._outcome(self.tools.note(argument))
+        if intent == "tool_task":
+            return self._outcome(self.tools.task_add(argument))
+        if intent == "tool_tasks":
+            tasks = self.tools.task_list().get("tasks", [])
+            if not isinstance(tasks, list) or not tasks:
+                return self._reply("Aucune tâche enregistrée.", "muted")
+            lines = [f"{task.get('id')} — {'✓' if task.get('done') else '○'} {task.get('text')}" for task in tasks[:20]]
+            return self._reply("Tâches :\n" + "\n".join(lines))
+        if intent == "tool_done":
+            return self._outcome(self.tools.task_done(argument))
+        if intent == "tool_reminder":
+            iso = _ISO.search(argument)
+            minutes = self._minutes(argument)
+            if not iso and not minutes:
+                return self._reply("Indique un délai, par exemple : /rappel 15 minutes faire les courses.", "error")
+            from datetime import datetime, timedelta
+
+            if iso:
+                due = iso.group(0)
+            else:
+                due = (datetime.now().astimezone() + timedelta(minutes=int(minutes or 0))).isoformat(timespec="minutes")
+            text = _MINUTES.sub("", argument).strip(" :,-")
+            return self._outcome(self.tools.reminder(text, due))
+        if intent == "tool_calendar":
+            iso = _ISO.search(argument)
+            if not iso:
+                return self._reply("Indique une date ISO : /agenda Vétérinaire 2026-11-25T10:30", "error")
+            title = argument.replace(iso.group(0), "").strip(" :,-")
+            return self._outcome(self.tools.calendar(title, iso.group(0)))
+        if intent == "tool_search":
+            if "|" not in argument:
+                return self._reply("Syntaxe : /search C:\\Docs | rapport", "error")
+            folder, query = (part.strip() for part in argument.split("|", 1))
+            result = self.tools.search(folder, query)
+            if not result.get("ok"):
+                return self._outcome(result)
+            matches = result.get("matches", [])
+            if not matches:
+                return self._reply("Aucun résultat local.", "muted")
+            lines = [f"{item['path']}" + (f" — {item['line']}" if item.get("line") else "") for item in matches[:10]]
+            return self._reply("\n".join(lines))
+        return self._reply("Outil inconnu.", "error")
+
+    def _handle_mission(self, operation: str, mission: dict[str, object] | None) -> AssistantReply:
+        if operation == "start":
+            snapshot = mission or self.missions.snapshot()
+            return self._reply(
+                f"Mission prête : {len(snapshot['steps'])} étape(s). "
+                "Confirme chaque étape une par une avec « Étape suivante » ou /mission next.",
+                "warning",
+                kind="mission",
+                mission=snapshot,
+            )
+        if operation == "next":
+            result = self.missions.next(confirmed=True)
+            snapshot = result.get("mission") or self.missions.snapshot()
+            return self._reply(
+                str(result.get("message", "Étape terminée.")),
+                "success" if result.get("ok") else "error",
+                kind="mission",
+                mission=snapshot,
+            )
+        if operation == "undo":
+            result = self.missions.undo()
+            return self._reply(
+                str(result.get("message", "Annulation terminée.")),
+                "success" if result.get("ok") else "muted",
+                kind="mission",
+                mission=result.get("mission") or self.missions.snapshot(),
+            )
+        if operation == "cancel":
+            result = self.missions.cancel()
+            return self._reply(
+                str(result.get("message", "Mission annulée.")),
+                "muted",
+                kind="mission",
+                mission=result.get("mission") or self.missions.snapshot(),
+            )
+        snapshot = self.missions.snapshot()
+        if snapshot["state"] == "idle":
+            return self._reply("Aucune mission en cours.", "muted", kind="mission", mission=snapshot)
+        return self._reply(
+            f"Mission {snapshot['id']} : étape {snapshot['index'] + 1}/{len(snapshot['steps'])}.",
+            kind="mission",
+            mission=snapshot,
         )
 
     def handle(self, text: str) -> AssistantReply:
@@ -102,31 +231,60 @@ class JarvisAssistant:
 
         lowered = value.casefold()
         command = self.commands.dispatch(value) if value.startswith("/") else None
+        mission: dict[str, object] | None = None
 
         if command and command.intent == "mode":
             online = command.action == "online"
             self.providers.set_online(online)
             self.memory.set_preference("mode", command.action)
+            self.audit.record("mode_changed", command.action)
             return self._reply(f"Mode {command.action} activé.", "success")
 
         if command and command.intent == "error":
             return self._reply(command.text, "error")
-        if command and command.intent in {"help", "status"}:
+        if command and command.intent in {"help", "status", "time"}:
             return self._reply(command.text)
         if command and command.intent == "unknown":
             return self._reply(command.text, "muted")
+        if command and command.intent == "history":
+            snapshot = self.audit.snapshot()
+            return self._reply(f"{snapshot['count']} événement(s) dans l'historique local. Ouvre « Historique » pour les lire.")
+
+        if command and command.intent in {
+            "tool_note",
+            "tool_task",
+            "tool_tasks",
+            "tool_done",
+            "tool_reminder",
+            "tool_calendar",
+            "tool_search",
+        }:
+            return self._handle_tool(command.intent, command.action or "")
+        if command and command.intent == "memory_remember":
+            ok = self.memory.remember(command.action or "")
+            self.audit.record("memory_remember" if ok else "memory_refused", command.action or "")
+            return self._reply("Fait mémorisé." if ok else "Je ne peux pas mémoriser ce texte.", "success" if ok else "error")
+        if command and command.intent == "memory_forget":
+            ok = self.memory.forget(command.action or "")
+            self.audit.record("memory_forget" if ok else "memory_forget_failed", command.action or "")
+            return self._reply("Fait oublié." if ok else "Fait introuvable.", "success" if ok else "muted")
+        if command and command.intent == "mission":
+            return self._handle_mission(command.action or "status", mission)
 
         if lowered in {"oui", "confirmer", "confirme"} or (command and command.intent == "confirm"):
             if self.pending_action:
                 action = self.pending_action
                 self.pending_action = None
                 outcome = self.actions.execute(action)
+                self.audit.record("action_confirmed" if outcome.ok else "action_failed", action, result=outcome.message)
                 return self._reply(outcome.message, "success" if outcome.ok else "error")
             return self._reply("Aucune action en attente.", "muted")
 
         if lowered in {"non", "annuler"} or (command and command.intent == "cancel"):
             if self.pending_action:
+                action = self.pending_action
                 self.pending_action = None
+                self.audit.record("action_cancelled", action)
                 return self._reply("Action annulée.", "muted")
             return self._reply("Aucune action en attente.", "muted")
 
@@ -135,25 +293,34 @@ class JarvisAssistant:
 
         if lowered in {"/cancel_shutdown", "annule l'arrêt", "annule l arrêt"}:
             outcome = self.actions.cancel_shutdown()
+            self.audit.record("action_direct", "cancel_shutdown", result=outcome.message)
             return self._reply(outcome.message, "success" if outcome.ok else "error")
 
-        if command and command.intent == "time":
-            return self._reply(command.text)
+        if lowered.startswith("note "):
+            return self._outcome(self.tools.note(value[5:]))
+        if lowered.startswith("ajoute une tâche ") or lowered.startswith("ajoute une tache "):
+            return self._outcome(self.tools.task_add(value.split(" ", 4)[-1]))
 
         plan = self.planner.classify(value)
         if plan.kind == "mission":
+            mission = self.missions.start(value)
             return self._reply(
-                f"Mission détectée. Plan proposé : {' → '.join(plan.steps)}. "
-                "Je demande confirmation avant toute action.",
+                f"Mission détectée : {len(mission['steps'])} étape(s) : "
+                f"{' → '.join(step['label'] for step in mission['steps'])}. "
+                "Je demande confirmation avant chaque action.",
                 "warning",
                 kind="mission",
+                mission=mission,
             )
 
         self.bus.emit("presence", value="think")
+        self.providers.on_token = lambda piece: self.bus.emit("assistant:token", text=piece)
         try:
             answer = self.providers.ask(value, SYSTEM_PROMPT)
         finally:
+            self.providers.on_token = None
             self.bus.emit("presence", value="idle")
+            self.bus.emit("assistant:done", ok=bool(answer))
         if answer:
             return self._reply(answer)
         return self._reply(
@@ -165,6 +332,7 @@ class JarvisAssistant:
         mode = "online" if online else "offline"
         self.providers.set_online(online)
         self.memory.set_preference("mode", mode)
+        self.audit.record("mode_changed", mode)
         return mode
 
     def snapshot(self) -> dict[str, object]:
@@ -172,4 +340,5 @@ class JarvisAssistant:
             "pending_action": self.pending_action,
             "available_actions": list(CATALOG),
             "memory": self.memory.snapshot(),
+            "mission": self.missions.snapshot(),
         }

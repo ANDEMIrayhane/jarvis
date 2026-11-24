@@ -14,7 +14,7 @@ Le texte libre ne construit jamais une commande. `actions.py` contient une allow
 
 ### 2.2 Confirmation explicite
 
-Toute action sensible crée un `pending_action`. La confirmation accepte `/confirm`, `confirmer`, `oui` ; l’annulation accepte `/cancel`, `annuler`, `non`. Le compteur d’actions n’est incrémenté qu’à l’exécution réelle. Une mission ne produit qu’un plan jusqu’à confirmation.
+Toute action sensible crée un `pending_action`. La confirmation accepte `/confirm`, `confirmer`, `oui` ; l’annulation accepte `/cancel`, `annuler`, `non`. Le compteur d’actions n’est incrémenté qu’à l’exécution réelle. Une mission ne produit d'abord qu'un plan ; chaque étape demande ensuite sa propre confirmation via `/mission next` ou le bouton « Confirmer l'étape ».
 
 ### 2.3 Secrets
 
@@ -51,6 +51,16 @@ Aucune installation au démarrage ni au clic sur une fonctionnalité manquante. 
 
 Toutes les méthodes du pont renvoient un JSON valide. Les erreurs sont structurées et sans traceback. Les états visuels proviennent du `EventBus`; aucune valeur de démonstration n’est affichée comme réelle. Le mode `APERÇU` est explicite quand le pont pywebview est absent.
 
+### 2.8 Outils locaux et audit
+
+- `tools.py` n'appelle aucun shell. Les écritures restent dans le dossier de données Jarvis.
+- `search()` ne fait que lire, refuse les liens symboliques, les fichiers > 1 Mo et plafonne à 5000 fichiers.
+- Chaque écriture renvoie un jeton d'annulation ; `undo()` ne touche qu'à l'écriture visée.
+- `audit.py` enregistre propositions, confirmations, annulations et résultats. Les motifs de clés et tokens sont masqués avant écriture.
+- Une mission n'utilise qu'une allowlist de quatre outils d'écriture (`note`, `task_add`, `reminder`, `calendar`).
+- Le téléchargement d'un modèle Ollama exige `confirmed=True` ; une phrase seule ne déclenche rien.
+- Le raccourci global est opt-in : sans activation explicite, aucun hook clavier n'est installé.
+
 ## 3. Tests de garde-fou
 
 - `tests/test_assistant.py` : confirmations, annulation, shell refusé, mission sans exécution, événements.
@@ -59,13 +69,17 @@ Toutes les méthodes du pont renvoient un JSON valide. Les erreurs sont structur
 - `tests/test_core.py` : allowlist, mémoire sans secret, configuration Telegram.
 - `tests/test_modules.py` : installation confirmée, profils cohérents avec `pyproject.toml`.
 - `tests/test_architecture.py` : aucun endpoint IA dans le frontend, aucun secret versionné, build sans compteur factice.
+- `tests/test_waves.py` : audit masqué, outils réversibles, mission confirmée étape par étape, VAD déterministe, streaming Ollama, raccourci opt-in, contrat JSON des nouvelles méthodes.
 
 ## 4. Limites actuelles
 
 - Pas de chiffrement de `memory.json` : il contient uniquement des préférences et faits validés, jamais de secret.
 - Pas de canal audio chiffré spécifique : la capture reste dans le processus local.
 - Le bot Telegram est optionnel et exige `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_USER_IDS`.
-- L’automatisation souris/clavier n’est pas implémentée.
+- L’automatisation souris/clavier autonome n’est pas implémentée.
+- Les rappels ne déclenchent pas encore de notification Windows à l'heure dite.
+- Le streaming n'est actif que pour Ollama ; les fournisseurs distants répondent en un bloc.
+- Les tests d'interaction Playwright ne sont pas encore versionnés dans le dépôt.
 - Le poste Windows cible doit encore être validé manuellement (WebView2, périphériques, coffre système, Tesseract).
 
 ## 5. En cas d’incident

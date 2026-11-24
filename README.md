@@ -18,7 +18,11 @@ La console s’ouvre en français, en mode **HORS LIGNE** par défaut. Les état
 
 ![Fenêtre à 960×640](docs/images/06-petite-fenetre.png)
 
-Guide illustré complet : [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+| Mission étape par étape | Outils locaux | Historique d’audit |
+|---|---|---|
+| ![Mission](docs/images/07-mission.png) | ![Outils](docs/images/08-outils.png) | ![Historique](docs/images/09-historique.png) |
+
+Guide illustré complet : [`docs/INSTALLATION.md`](docs/INSTALLATION.md). Détail des vagues 1 et 2 : [`docs/VAGUE_1_2.md`](docs/VAGUE_1_2.md).
 
 ## 1. Cap produit — inchangé
 
@@ -52,18 +56,22 @@ Les versions du frontend sont **épinglées** dans `ui/package.json`; `ui/packag
 - `config.py`, `credentials.py`, `memory.py` : configuration validée, coffre `keyring`, mémoire JSON atomique sans secret.
 - `providers.py` : routeur Ollama / OpenRouter / Anthropic / Gemini. Le mode hors ligne exige un fournisseur distant désactivé **et** une base Ollama locale (`localhost`, `127.x`, `::1`).
 - `commands.py`, `planner.py`, `actions.py` : commandes explicites, distinction simple/mission, allowlist de 6 actions Windows.
-- `voice.py`, `audio.py`, `speech.py` : faster-whisper paresseux, micro structuré, Piper réellement interruptible phrase par phrase.
+- `voice.py`, `audio.py`, `speech.py` : faster-whisper paresseux, micro avec fin de parole détectée (VAD), barge-in, Piper interruptible phrase par phrase et changeable à chaud.
+- `audit.py` : journal local `audit.jsonl`, lectures dans l’interface, secrets masqués avant écriture.
+- `tools.py`, `missions.py` : notes, tâches, rappels, agenda `.ics`, recherche lecture seule ; mission exécutée étape par étape avec confirmation et annulation.
+- `models.py`, `net.py` : catalogue Ollama/Piper, téléchargement confirmé, garde-fou des adresses locales.
+- `hotkey.py` : raccourci global optionnel `Ctrl+Alt+J`, simple événement local.
 - `monitor.py`, `vision.py`, `apps.py` : télémétrie locale, OCR opt-in, inventaire sans lancement.
-- `module_manager.py` : 9 profils détectés, installation confirmée puis revérifiée.
+- `module_manager.py` : 10 profils détectés, installation confirmée puis revérifiée.
 - `telegram_bot.py` : surface optionnelle avec allowlist d’identifiants.
 
 ### Frontend (`ui/`)
 
-- `src/App.tsx` : orchestration, polling du bus, états, panneaux.
+- `src/App.tsx` : orchestration, polling du bus, états, panneaux, rafraîchissement des données locales.
 - `src/components/Presence.tsx` : noyau animé piloté par les événements réels.
-- `src/components/Conversation.tsx` : dialogue, micro, confirmations intégrées.
+- `src/components/Conversation.tsx` : dialogue, réponse en flux, micro, confirmations et étapes de mission.
 - `src/components/SystemBar.tsx` : CPU / mémoire / disque et actions locales.
-- `src/components/Overlays.tsx` : gestionnaire de modules, réglages, PIP OCR.
+- `src/components/Overlays.tsx` : modules, réglages et modèles, outils, historique, PIP OCR.
 - `src/api.ts` : adaptateur pywebview avec mode `APERÇU` quand le pont est absent.
 - `src/styles.css` : design system sombre, une seule signature corail, responsive 1360×860 → 960×640.
 - `vite.config.ts` : build vers `../src/jarvis/web`, `base: './'`.
@@ -127,11 +135,15 @@ Le paquet doit pointer vers le dossier `src\jarvis` du clone.
 
 ## 5. Utilisation
 
-Commandes texte : `/help`, `/time`, `/status`, `/mode offline`, `/mode online`, `/confirm`, `/cancel`.
+Commandes texte : `/help`, `/time`, `/status`, `/mode offline`, `/mode online`, `/confirm`, `/cancel`, `/note`, `/tache`, `/tasks`, `/done`, `/rappel`, `/agenda`, `/search`, `/remember`, `/forget`, `/history`, `/mission next|undo|cancel`. Le catalogue complet est dans [`docs/COMMANDS.md`](docs/COMMANDS.md).
 
 Raccourcis locaux : « ouvre la calculatrice », « ouvre le bloc-notes », « ouvre le navigateur », « verrouille le pc », « éteins le pc », « annule l'arrêt ».
 
 Actions Windows disponibles : calculatrice, bloc-notes, navigateur, verrouillage, arrêt différé de 30 s, annulation de l’arrêt. Chaque action sensible passe par une confirmation **explicite** dans le dialogue ou la bannière dédiée.
+
+Outils locaux : le panneau **Outils** gère les notes, les tâches, les rappels, un agenda exportable en `.ics` et une recherche lecture seule dans un dossier choisi. Les fichiers restent dans le dossier de données Jarvis. **Historique** affiche les propositions, confirmations, annulations et résultats.
+
+Missions : une demande complexe affiche ses étapes. Chaque étape est confirmée séparément ; « Annuler la dernière » retire une écriture réversible et « Abandonner » arrête la mission sans toucher aux étapes déjà effectuées.
 
 Audio :
 
@@ -140,7 +152,9 @@ Audio :
 $env:JARVIS_PIPER_MODEL = "C:\Models\voix-fr.onnx"
 ```
 
-Le micro transcrit avec faster-whisper; Piper lit la réponse par phrases courtes. Le bouton d’arrêt interrompt réellement la génération et la lecture.
+Le micro transcrit avec faster-whisper et s'arrête quand vous vous taisez. Piper lit la réponse par phrases courtes ; si vous parlez pendant la lecture, la synthèse s'interrompt (barge-in). Les réponses Ollama apparaissent progressivement dans la conversation. Les modèles et les voix se choisissent dans **Sécurité**, sans variable d'environnement obligatoire.
+
+Raccourci : installez le module **Raccourci** puis activez `Ctrl+Alt+J` dans **Sécurité** pour lancer l'écoute sans chercher la fenêtre.
 
 Vision : bouton `VISION OCR`. Désactivée au démarrage, elle capture l’écran local, exécute Tesseract en local et affiche le texte dans un PIP. Aucune image ne quitte le poste.
 
@@ -153,7 +167,10 @@ Voir [`docs/SECURITY.md`](docs/SECURITY.md) pour le détail et [`docs/COMMANDS.m
 - aucune clé dans Git, les logs, le frontend ou `memory.json` ;
 - mode hors ligne : aucun fournisseur distant, aucune base Ollama externe ;
 - OCR opt-in et local ; monitoring limité à la machine ;
-- automatisation souris/clavier non implémentée.
+- outils locaux sans shell, recherche lecture seule, historique avec secrets masqués ;
+- mission multi-étapes jamais autonome, chaque étape confirmée séparément ;
+- téléchargement de modèle confirmé, raccourci global opt-in ;
+- automatisation souris/clavier autonome non implémentée.
 
 ## 7. Validation
 
@@ -166,7 +183,7 @@ cd ..
 .\.venv\Scripts\python.exe -m compileall -q src
 ```
 
-État au 24 novembre 2026 : **48 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement).
+État au 24 novembre 2026 : **57 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement), 9 vues capturées dans `docs/images/`.
 
 La CI GitHub Actions exécute exactement ces étapes sur `main`, les branches `refonte/**` et les pull requests.
 
@@ -182,4 +199,4 @@ Ces points nécessitent le poste cible : ils ne peuvent pas être certifiés dep
 
 ## 9. Historique
 
-Le rapport d’exploration initial est conservé dans [`docs/RAPPORT_EXPLORATION_2026-11-24.md`](docs/RAPPORT_EXPLORATION_2026-11-24.md) et la note de refonte dans [`docs/REFONTE_2026-11-24.md`](docs/REFONTE_2026-11-24.md). `main` reste intacte tant que la refonte n’a pas été validée puis fusionnée explicitement.
+Le rapport d’exploration initial est conservé dans [`docs/RAPPORT_EXPLORATION_2026-11-24.md`](docs/RAPPORT_EXPLORATION_2026-11-24.md), la note de refonte dans [`docs/REFONTE_2026-11-24.md`](docs/REFONTE_2026-11-24.md) et le détail des vagues 1 et 2 dans [`docs/VAGUE_1_2.md`](docs/VAGUE_1_2.md). `main` reste intacte tant que la refonte n’a pas été validée puis fusionnée explicitement.

@@ -1,0 +1,114 @@
+"""Catalogue des modèles locaux : Ollama et voix Piper.
+
+Aucun téléchargement n'est automatique. Le mode hors ligne refuse une base
+Ollama distante. Les modèles Piper sont simplement découverts dans un dossier
+local ; aucun fichier n'est envoyé.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import re
+from pathlib import Path
+from typing import Any
+from urllib import request
+from urllib.error import HTTPError, URLError
+
+from .net import is_loopback
+
+_MODEL_NAME = re.compile(r"^[A-Za-z0-9._:-]{1,100}$")
+
+
+@dataclass(frozen=True)
+class VoiceInfo:
+    name: str
+    path: str
+
+
+class ModelCatalog:
+    def __init__(
+        self,
+        base_url: str = "http://127.0.0.1:11434",
+        models_dir: str | Path | None = None,
+        online: bool = False,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.models_dir = Path(models_dir) if models_dir else None
+        self.online = online
+
+    @staticmethod
+    def is_valid(model: str) -> bool:
+        return bool(_MODEL_NAME.fullmatch(str(model or "").strip()))
+
+    def _allowed(self) -> bool:
+        return self.online or is_loopback(self.base_url)
+
+    def ollama_models(self) -> list[str]:
+        if not self._allowed():
+            return []
+        try:
+            with request.urlopen(self.base_url + "/api/tags", timeout=5) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except (URLError, HTTPError, TimeoutError, OSError, ValueError):
+            return []
+        models = data.get("models") or []
+        return sorted(
+            {
+                str(item.get("name") or item.get("model") or "").strip()
+                for item in models
+                if isinstance(item, dict)
+            }
+            - {""}
+        )
+
+    def piper_voices(self) -> list[VoiceInfo]:
+        if not self.models_dir or not self.models_dir.exists():
+            return []
+        try:
+            paths = sorted(self.models_dir.rglob("*.onnx"))
+        except OSError:
+            return []
+        return [
+            VoiceInfo(path.stem, str(path))
+            for path in paths[:100]
+            if not path.name.endswith(".onnx.json")
+        ]
+
+    def pull_ollama(self, model: str, confirmed: bool = False) -> dict[str, Any]:
+        name = (model or "").strip()
+        if not _MODEL_NAME.fullmatch(name):
+            return {"ok": False, "code": "invalid_model", "message": "Nom de modèle invalide."}
+        if not confirmed:
+            return {
+                "ok": False,
+                "code": "confirmation_required",
+                "message": f"Confirme le téléchargement du modèle « {name} ».",
+            }
+        if not self._allowed():
+            return {
+                "ok": False,
+                "code": "remote_blocked",
+                "message": "Adresse Ollama distante bloquée en mode hors ligne.",
+            }
+        payload = json.dumps({"name": name, "stream": False}).encode("utf-8")
+        req = request.Request(
+            self.base_url + "/api/pull",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with request.urlopen(req, timeout=600) as response:
+                response.read()
+        except (URLError, HTTPError, TimeoutError, OSError):
+            return {
+                "ok": False,
+                "code": "download_failed",
+                "message": "Ollama n'a pas pu télécharger ce modèle. Vérifie ta connexion.",
+            }
+        return {
+            "ok": True,
+            "code": "downloaded",
+            "message": f"Modèle « {name} » installé. Il restera disponible hors ligne.",
+        }

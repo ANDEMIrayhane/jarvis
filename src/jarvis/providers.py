@@ -10,14 +10,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import os
-from typing import Any
+from typing import Any, Callable
 from urllib import request
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
 
 from .config import Settings
 from .credentials import CredentialStore
 from .events import EventBus
+from .net import is_loopback
 
 SUPPORTED = ("ollama", "openrouter", "anthropic", "gemini")
 _ENDPOINTS = {
@@ -50,6 +50,7 @@ class ProviderRouter:
         self.config = ProviderConfig.from_settings(settings or Settings.from_env())
         self.credentials = credentials or CredentialStore()
         self.bus = bus
+        self.on_token: Callable[[str], None] | None = None
 
     def configure(self, name: str, model: str | None = None, online: bool | None = None) -> None:
         if name not in SUPPORTED:
@@ -87,12 +88,14 @@ class ProviderRouter:
         if self.config.name == "ollama":
             if os.getenv("JARVIS_DISABLE_OLLAMA", "").casefold() in {"1", "true", "yes"}:
                 return None
-            if not self.config.online and not self._is_loopback(self.config.base_url):
+            if not self.config.online and not is_loopback(self.config.base_url):
                 self._warn(
                     "remote_ollama_blocked",
                     "Adresse Ollama distante bloquée : le mode hors ligne exige le localhost.",
                 )
                 return None
+            if self.on_token:
+                return self._ollama_stream(text, system, self.on_token)
             return self._ollama(text, system)
         if not self.config.online:
             self._warn("online_ai_requirement", "Mode hors ligne : fournisseur distant désactivé.")
@@ -110,15 +113,6 @@ class ProviderRouter:
     def _warn(self, code: str, message: str) -> None:
         if self.bus:
             self.bus.emit("provider:error", code=code, message=message)
-
-    @staticmethod
-    def _is_loopback(url: str) -> bool:
-        """Vrai uniquement pour une adresse locale, y compris 127.x et ::1."""
-        try:
-            host = (urlparse(url).hostname or "").casefold()
-        except ValueError:
-            return False
-        return host in {"localhost", "127.0.0.1", "::1"} or host.startswith("127.")
 
     @staticmethod
     def _post(url: str, payload: dict[str, Any], headers: dict[str, str] | None = None) -> dict:
@@ -147,6 +141,49 @@ class ProviderRouter:
             return None
         content = ((data.get("message") or {}).get("content") or "").strip()
         return content or None
+
+    def _ollama_stream(
+        self, text: str, system: str, on_token: Callable[[str], None]
+    ) -> str | None:
+        """Diffuse les morceaux Ollama au fur et à mesure, sans changer le contrat."""
+        url = self.config.base_url.rstrip("/") + "/api/chat"
+        payload = {
+            "model": self.config.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": text},
+            ],
+            "stream": True,
+        }
+        request_body = json.dumps(payload).encode("utf-8")
+        req = request.Request(
+            url,
+            data=request_body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        collected: list[str] = []
+        try:
+            with request.urlopen(req, timeout=60) as response:
+                for line in response:
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line.decode("utf-8", errors="ignore"))
+                    except (ValueError, UnicodeDecodeError):
+                        continue
+                    piece = ((chunk.get("message") or {}).get("content") or "")
+                    if isinstance(piece, str) and piece:
+                        collected.append(piece)
+                        on_token(piece)
+                    if chunk.get("done"):
+                        break
+        except (URLError, HTTPError, TimeoutError, OSError):
+            if not collected:
+                self._warn("ollama_unavailable", "Ollama n'est pas joignable en local.")
+                return None
+        answer = "".join(collected).strip()
+        return answer or None
 
     def _openrouter(self, text: str, system: str, key: str) -> str | None:
         try:

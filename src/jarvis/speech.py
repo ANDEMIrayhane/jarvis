@@ -34,6 +34,18 @@ class PiperSpeaker:
     def available(self) -> bool:
         return self.synthesizer.available
 
+    @property
+    def is_speaking(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    def set_voice(self, model_path: str | Path | None) -> bool:
+        """Change la voix Piper sans redémarrer l'application."""
+        self.stop()
+        self.model_path = Path(model_path) if model_path else None
+        self.synthesizer.model_path = self.model_path
+        self.synthesizer._voice = None
+        return self.available
+
     def _state(self, value: str) -> None:
         if self.bus:
             self.bus.emit("presence", value=value)

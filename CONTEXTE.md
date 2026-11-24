@@ -17,7 +17,8 @@ La refonte complète est implémentée sur la branche de travail :
 - interruption Piper effective, OCR alimenté par `dashboard.vision.text`, compteurs réels ;
 - offline gate renforcé : Ollama distant refusé hors ligne ;
 - CI GitHub Actions ajoutée ;
-- **48 tests verts**, `compileall` OK, build UI OK.
+- vagues 1 et 2 ajoutées : streaming Ollama, VAD et barge-in, modèles et voix pilotables, audit local, outils locaux, missions étape par étape et raccourci optionnel ;
+- **57 tests verts**, `compileall` OK, build UI OK.
 
 `main` n’est pas modifiée par ces travaux. Aucune publication ni fusion n’a été faite.
 
@@ -44,7 +45,9 @@ La refonte complète est implémentée sur la branche de travail :
 |`vision.py`|OCR local opt-in en thread|
 |`monitor.py`|CPU, mémoire, disque, réseau local|
 |`apps.py`|Inventaire des applications, sans lancement|
-|`module_manager.py`|9 profils, installation confirmée et revérifiée|
+|`module_manager.py`|10 profils, installation confirmée et revérifiée|
+|`audit.py`, `tools.py`, `missions.py`|Historique local, outils réversibles, mission confirmée étape par étape|
+|`models.py`, `net.py`, `hotkey.py`|Catalogue local de modèles, adresse locale validée, raccourci opt-in|
 |`desktop.py`|Fenêtre pywebview 1360×860, nettoyage à la fermeture|
 |`telegram_bot.py`|Surface optionnelle, allowlist d’IDs|
 

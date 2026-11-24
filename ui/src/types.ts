@@ -46,6 +46,62 @@ export type MetricsInfo = {
   last_at: string | null
 }
 
+export type MissionStep = {
+  label: string
+  tool: string | null
+  args: Record<string, unknown>
+  message?: string
+  status: 'pending' | 'done' | 'failed' | 'undone'
+  result?: string
+}
+
+export type MissionInfo = {
+  id: string | null
+  state: 'idle' | 'running' | 'done' | 'cancelled'
+  steps: MissionStep[]
+  index: number
+  text: string
+}
+
+export type TaskItem = {
+  id: string
+  text: string
+  done: boolean
+  created: string
+}
+
+export type ToolsInfo = {
+  ok: boolean
+  data_dir: string
+  notes: number
+  tasks: TaskItem[]
+  reminders: { id: string; text: string; due: string; created: string }[]
+  events: { uid: string; title: string; start: string; minutes: number }[]
+  calendar_exported: boolean
+}
+
+export type AuditEntry = {
+  at: string
+  event: string
+  detail: string
+  [key: string]: unknown
+}
+
+export type ModelInfo = {
+  ok: boolean
+  current_model: string
+  current_voice: string
+  ollama: string[]
+  voices: { name: string; path: string }[]
+}
+
+export type HotkeyInfo = {
+  ok: boolean
+  combo: string
+  available: boolean
+  active: boolean
+}
+
 export type Dashboard = {
   ok: boolean
   clock: string
@@ -55,6 +111,9 @@ export type Dashboard = {
   speech_available: boolean
   provider: ProviderInfo
   memory: { preferences: Record<string, string>; facts: string[] }
+  mission: MissionInfo
+  tools: ToolsInfo
+  history_count: number
   pending_action: string | null
   presence: Presence
 }
@@ -63,12 +122,14 @@ export type BridgeEvent = {
   id: number
   kind: string
   at: number
-  value?: Presence
+  value?: Presence | string | boolean
   code?: string
   message?: string
   text?: string
   error?: string
   enabled?: boolean
+  ok?: boolean
+  mission?: MissionInfo
 }
 
 export type ChatMessage = {
@@ -78,6 +139,8 @@ export type ChatMessage = {
   at: string
   level?: string
   pending_action?: string | null
+  streaming?: boolean
+  mission?: MissionInfo | null
 }
 
 export type Reply = {
@@ -87,6 +150,7 @@ export type Reply = {
   kind: string
   pending_action: string | null
   metrics: MetricsInfo
+  mission?: MissionInfo | null
 }
 
 export type ApiResponse = Record<string, unknown>

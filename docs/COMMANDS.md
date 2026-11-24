@@ -1,6 +1,6 @@
 # Catalogue des commandes — Jarvis
 
-Ce document est la source courte et vérifiable des entrées acceptées. Toute nouvelle commande doit être ajoutée ici **et** couverte par un test.
+Source courte et vérifiable des entrées acceptées. Toute nouvelle commande doit être ajoutée ici **et** couverte par un test.
 
 ## 1. Commandes slash
 
@@ -15,6 +15,21 @@ Ce document est la source courte et vérifiable des entrées acceptées. Toute n
 |`/confirm`, `/confirmer`|Exécute l’action en attente|Confirmation|
 |`/cancel`, `/annuler`|Annule l’action en attente|Confirmation|
 |`/cancel_shutdown`|Annule un arrêt Windows différé|Action sensible|
+|`/note <texte>`|Ajoute une ligne datée dans `notes.md`|Outil local|
+|`/tache <texte>`|Ajoute une tâche dans `tasks.json`|Outil local|
+|`/tasks`|Liste les tâches avec leur référence|Information|
+|`/done <référence>`|Marque une tâche comme terminée|Outil local|
+|`/rappel <minutes> minutes <texte>`|Crée un rappel local|Outil local|
+|`/rappel <texte> AAAA-MM-JJTHH:MM`|Crée un rappel à une date précise|Outil local|
+|`/agenda <titre> AAAA-MM-JJTHH:MM`|Ajoute un événement de 30 minutes à l’agenda local|Outil local|
+|`/search <dossier> \| <mot>`|Cherche dans un dossier choisi, lecture seule|Outil local|
+|`/remember <fait>`|Mémorise un fait (jamais un secret)|Mémoire|
+|`/forget <fait>`|Oublie un fait mémorisé|Mémoire|
+|`/history`|Indique le nombre d’événements de l’audit local|Information|
+|`/mission next`|Exécute l’étape suivante d’une mission|Mission|
+|`/mission undo`|Annule la dernière étape réversible|Mission|
+|`/mission cancel`|Abandonne la mission en cours|Mission|
+|`/mission status`|Affiche l’état de la mission|Mission|
 
 `/mode n'importe quoi` ne bascule pas silencieusement en hors ligne : il renvoie une erreur. La valeur est persistée comme préférence locale.
 
@@ -28,8 +43,10 @@ Ce document est la source courte et vérifiable des entrées acceptées. Toute n
 |`verrouille le pc`|`lock_workstation`|Oui|
 |`éteins le pc`, `eteins le pc`|`shutdown` (délai de 30 s)|Oui|
 |`annule l'arrêt`, `annule l arrêt`|`cancel_shutdown`|Oui, sauf `/cancel_shutdown` explicite|
+|`note <texte>`|Ajout d’une note|Non, effet local réversible|
+|`ajoute une tâche <texte>`|Ajout d’une tâche|Non, effet local réversible|
 
-Ces raccourcis ne lancent rien immédiatement. Ils créent un `pending_action` et demandent « confirmer » ou « annuler ».
+Les actions système ne lancent rien immédiatement : elles créent un `pending_action` et demandent « confirmer » ou « annuler ».
 
 ## 3. Allowlist d’actions
 
@@ -37,31 +54,50 @@ Ces raccourcis ne lancent rien immédiatement. Ils créent un `pending_action` e
 
 Chaque action correspond à une commande native à arguments fixes dans `src/jarvis/actions.py`. Aucun texte utilisateur n’est interpolé. Toute action hors liste est refusée et comptabilisée comme échec.
 
+Les outils locaux forment une seconde allowlist : `note`, `task_add`, `task_done`, `reminder`, `calendar`, `export_calendar`, `search`. Aucun d’eux n’appelle le shell.
+
 ## 4. Missions
 
 Le planificateur classe comme mission une demande de plus de 14 mots ou contenant un marqueur : `puis`, `ensuite`, `pour que`, `organise`, `compare`, `prépare`, `configure`, `installe`.
 
-Une mission renvoie un plan :
+Une mission affiche ses étapes dans la conversation. Chaque étape est exécutée **une par une**, après une confirmation distincte (bouton « Étape suivante » puis « Confirmer l’étape », ou `/mission next`). Les boutons « Annuler la dernière » et « Abandonner » restent disponibles.
+
+Les étapes ne peuvent utiliser que les outils locaux autorisés. Quand la demande ne contient aucun outil identifiable, la mission se limite à trois étapes sans effet sur le poste : clarifier, préparer, vérifier avec l’utilisateur.
+
+Exemple :
 
 ```text
-clarifier l'objectif → découper en étapes → demander confirmation → exécuter puis vérifier
+Prépare une note puis une tâche pour demain
+→ Écrire la note
+→ Ajouter la tâche
+→ Vérifier le résultat avec vous
 ```
 
-Elle n’exécute **rien** tant que la confirmation n’est pas donnée. L’automatisation multi-étapes n’est pas implémentée.
+## 5. Voix, streaming et modèles
 
-## 5. Surface desktop
+- Les réponses Ollama sont diffusées morceau par morceau dans la conversation (`assistant:token`) ; la réponse finale remplace le texte progressif.
+- Le micro attend une fin de parole détectée localement (VAD énergétique), avec un plafond de 15 s. Le réglage « Arrêter l'écoute quand je me tais » peut le désactiver.
+- Pendant la lecture Piper, parler interrompt la synthèse (barge-in). Le bouton d'arrêt reste disponible.
+- Les réglages permettent de choisir un modèle Ollama déjà installé, de télécharger un modèle après confirmation, de choisir une voix Piper locale et d'activer `Ctrl+Alt+J` (module `keyboard` à installer au préalable).
+- Les fournisseurs distants renvoient leur réponse en un seul bloc : le streaming n'est implémenté que pour Ollama.
+
+## 6. Surface desktop
 
 Boutons et gestes :
 
-- micro : capture locale de 5 s puis transcription faster-whisper ;
+- micro : capture avec détection de fin de parole puis transcription faster-whisper ;
 - `■` dans la composer : arrêt immédiat de la parole ;
 - `Confirmer` / `Annuler` : mêmes effets que les commandes slash ;
 - `Heure locale`, `Statut`, `Calculatrice` : raccourcis vers les commandes ci-dessus ;
-- `MODULES` : ouvre le gestionnaire, chaque installation demande une seconde confirmation ;
+- `Outils` : notes, tâches, rappels, agenda local `.ics`, recherche lecture seule ;
+- `Historique` : propositions, confirmations, annulations et résultats ;
+- `MODULES` : gestionnaire, chaque installation demande une seconde confirmation ;
 - `VISION OCR` : active/désactive l’OCR local ;
-- `Sécurité` : fournisseur, modèle, mode en ligne, clé dans le coffre système.
+- `Sécurité` : fournisseur, modèles, voix, VAD, raccourci, mode en ligne, clé dans le coffre système.
 
-## 6. Réponses d’erreur structurées
+`Ctrl+Alt+J` émet un événement local qui active l'écoute. Il ne lance aucune commande et reste désactivé tant que l'utilisateur ne l'a pas activé dans les réglages.
+
+## 7. Réponses d’erreur structurées
 
 Quand un module manque, le pont renvoie par exemple :
 

@@ -31,6 +31,8 @@ def main() -> None:
 
     def cleanup() -> None:
         api.vision.stop()
+        api.barge_in.stop()
+        api.hotkey.stop()
         api.assistant.speaker.stop()
 
     try:

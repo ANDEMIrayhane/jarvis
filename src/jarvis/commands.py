@@ -18,7 +18,8 @@ class CommandResult:
 class CommandRegistry:
     HELP = (
         "Jarvis est prêt. Commandes : /help, /time, /status, /mode offline|online, "
-        "/confirm, /cancel."
+        "/confirm, /cancel, /note, /tache, /tasks, /done, /rappel, /agenda, "
+        "/search, /remember, /forget, /history, /mission next|undo|cancel."
     )
 
     def __init__(self, timezone: str = "Africa/Porto-Novo") -> None:
@@ -52,4 +53,29 @@ class CommandRegistry:
             return CommandResult("Confirmation reçue.", intent="confirm")
         if name in {"/cancel", "annuler", "non"}:
             return CommandResult("Annulation reçue.", intent="cancel")
+        if name in {"/note", "/noter"}:
+            return CommandResult("Note prête.", intent="tool_note", action=argument)
+        if name in {"/tache", "/tâche", "/task"}:
+            return CommandResult("Tâche prête.", intent="tool_task", action=argument)
+        if name in {"/tasks", "/taches", "/tâches"}:
+            return CommandResult("Liste des tâches.", intent="tool_tasks")
+        if name in {"/done", "/termine", "/terminé"}:
+            return CommandResult("Tâche à terminer.", intent="tool_done", action=argument)
+        if name in {"/rappel", "/remind"}:
+            return CommandResult("Rappel prêt.", intent="tool_reminder", action=argument)
+        if name in {"/agenda", "/event"}:
+            return CommandResult("Événement prêt.", intent="tool_calendar", action=argument)
+        if name in {"/search", "/cherche"}:
+            return CommandResult("Recherche locale prête.", intent="tool_search", action=argument)
+        if name in {"/remember", "/mémorise", "/memorise"}:
+            return CommandResult("Fait à mémoriser.", intent="memory_remember", action=argument)
+        if name in {"/forget", "/oublie"}:
+            return CommandResult("Fait à oublier.", intent="memory_forget", action=argument)
+        if name in {"/history", "/historique"}:
+            return CommandResult("Historique local.", intent="history")
+        if name == "/mission":
+            operation = argument.casefold().strip() or "status"
+            if operation not in {"start", "next", "undo", "cancel", "status"}:
+                return CommandResult("Utilise /mission next, undo, cancel ou status.", intent="error", level="error")
+            return CommandResult("Mission.", intent="mission", action=operation)
         return CommandResult("Commande inconnue. Utilise /help.", intent="unknown", level="muted")

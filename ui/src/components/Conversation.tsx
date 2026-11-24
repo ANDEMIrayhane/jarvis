@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import { ArrowUp, Mic, Square } from 'lucide-react'
-import type { ChatMessage } from '../types'
+import type { ChatMessage, MissionInfo } from '../types'
 
 type Props = {
   messages: ChatMessage[]
@@ -10,8 +11,19 @@ type Props = {
   listening: boolean
   presence: string
   pendingAction: string | null
+  mission: MissionInfo | null
   onConfirm: () => void
   onCancel: () => void
+  onMissionNext: (confirmed: boolean) => void
+  onMissionUndo: () => void
+  onMissionCancel: () => void
+}
+
+const STATUS: Record<string, string> = {
+  pending: '○',
+  done: '✓',
+  failed: '!',
+  undone: '↶',
 }
 
 export function Conversation({
@@ -23,9 +35,22 @@ export function Conversation({
   listening,
   presence,
   pendingAction,
+  mission,
   onConfirm,
   onCancel,
+  onMissionNext,
+  onMissionUndo,
+  onMissionCancel,
 }: Props) {
+  const [confirmStep, setConfirmStep] = useState(false)
+
+  useEffect(() => {
+    setConfirmStep(false)
+  }, [mission?.id, mission?.index])
+
+  const active = mission?.state === 'running' && mission.steps.length > 0
+  const current = active ? mission.steps[mission.index] : null
+
   return (
     <section className="panel conversation" aria-label="Conversation">
       <header className="panel-head">
@@ -37,7 +62,7 @@ export function Conversation({
       </header>
 
       <div className="messages" role="log" aria-live="polite">
-        {messages.length === 0 && (
+        {messages.length === 0 && !active && (
           <div className="empty-state">
             <span className="empty-icon">◈</span>
             <strong>Le noyau est en veille.</strong>
@@ -52,7 +77,7 @@ export function Conversation({
                 <span>{message.role === 'jarvis' ? 'JARVIS' : 'VOUS'}</span>
                 <time>{message.at}</time>
               </div>
-              <p>{message.text}</p>
+              <p>{message.text}{message.streaming && <span className="caret" aria-label="réponse en cours" />}</p>
               {message.pending_action && (
                 <div className="inline-actions">
                   <button className="tiny primary" onClick={onConfirm}>Confirmer</button>
@@ -62,10 +87,39 @@ export function Conversation({
             </div>
           </div>
         ))}
-        {presence === 'think' && (
+        {presence === 'think' && !messages.some((message) => message.streaming) && (
           <div className="message jarvis thinking">
             <span className="message-avatar">◈</span>
             <div className="message-body"><span className="dots"><i /><i /><i /></span></div>
+          </div>
+        )}
+        {active && mission && (
+          <div className="mission-card">
+            <div className="mission-head">
+              <span>MISSION · {mission.id}</span>
+              <span>ÉTAPE {mission.index + 1}/{mission.steps.length}</span>
+            </div>
+            <ol className="mission-steps">
+              {mission.steps.map((step, index) => (
+                <li key={index} className={step.status}>
+                  <span>{STATUS[step.status] ?? '·'}</span>
+                  <span>{step.label}</span>
+                </li>
+              ))}
+            </ol>
+            {current && <p className="mission-current">À faire : {current.label}</p>}
+            <div className="inline-actions">
+              {!confirmStep ? (
+                <button className="tiny primary" onClick={() => setConfirmStep(true)}>Étape suivante</button>
+              ) : (
+                <>
+                  <button className="tiny primary" onClick={() => { setConfirmStep(false); onMissionNext(true) }}>Confirmer l'étape</button>
+                  <button className="tiny" onClick={() => setConfirmStep(false)}>Retour</button>
+                </>
+              )}
+              <button className="tiny" onClick={onMissionUndo}>Annuler la dernière</button>
+              <button className="tiny" onClick={onMissionCancel}>Abandonner</button>
+            </div>
           </div>
         )}
       </div>
@@ -100,7 +154,7 @@ export function Conversation({
           <ArrowUp size={18} />
         </button>
       </div>
-      <p className="composer-hint">Entrée pour envoyer · /help pour les commandes · /mode offline|online</p>
+      <p className="composer-hint">Entrée pour envoyer · /help · /note · /tache · /history · /mission next</p>
     </section>
   )
 }

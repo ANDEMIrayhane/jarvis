@@ -438,6 +438,48 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(86, 214, 163, 0.1); } }
 
+/* ---------- Vagues 1 et 2 : streaming, missions, outils, audit ---------- */
+
+.caret { display: inline-block; width: 6px; height: 12px; margin-left: 4px; vertical-align: -2px; border-radius: 1px; background: var(--accent); animation: caret 900ms steps(2, start) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+
+.mission-card { margin: 8px 0 12px 34px; padding: 11px 13px; border-radius: 12px; border: 1px solid rgba(240, 194, 123, 0.22); background: rgba(240, 194, 123, 0.05); }
+.mission-head { display: flex; justify-content: space-between; gap: 10px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.08em; color: var(--amber); }
+.mission-steps { margin: 10px 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.mission-steps li { display: flex; gap: 8px; font-size: 10px; color: var(--muted); }
+.mission-steps li span:first-child { width: 12px; text-align: center; color: var(--faint); }
+.mission-steps li.done span:first-child { color: var(--ok); }
+.mission-steps li.failed span:first-child { color: var(--danger); }
+.mission-steps li.undone span:first-child { color: var(--amber); }
+.mission-current { margin: 6px 0 9px; font-size: 11px; color: var(--text); }
+
+.history-list { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.history-row { display: flex; gap: 10px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02); }
+.history-dot { flex: 0 0 6px; height: 6px; margin-top: 5px; border-radius: 50%; background: var(--accent); }
+.history-row div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.history-row strong { font-family: var(--mono); font-size: 9px; letter-spacing: 0.06em; color: var(--amber); }
+.history-row span { font-size: 11px; color: var(--text); overflow-wrap: anywhere; }
+.history-row small { font-family: var(--mono); font-size: 8px; color: var(--faint); }
+.empty-note { margin: 18px 0; font-size: 11px; color: var(--muted); }
+
+.sheet.wide { width: min(760px, 100%); }
+.tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; margin-top: 16px; }
+.tool-block { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02); }
+.tool-block.span-two { grid-column: 1 / -1; }
+.tool-block h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; }
+.tool-block h3 svg { color: var(--accent); }
+.tool-block p { margin: 0; font-size: 10px; color: var(--faint); }
+.tool-block input, .tool-block select, .tool-block textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(0, 0, 0, 0.25); font-size: 11px; outline: none; resize: vertical; }
+.tool-block input:focus, .tool-block select:focus, .tool-block textarea:focus { border-color: var(--accent); }
+.tool-block .tiny { align-self: flex-start; }
+.tool-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: 10px; color: var(--text); }
+.tool-row span { overflow-wrap: anywhere; }
+.tool-row span.done { color: var(--faint); text-decoration: line-through; }
+.tool-row small { font-family: var(--mono); font-size: 8px; color: var(--faint); }
+.tool-inline { display: flex; gap: 7px; align-items: center; min-width: 0; }
+.tool-inline > input, .tool-inline > select { flex: 1; min-width: 0; }
+.tool-inline .tiny { flex: 0 0 auto; }
+
 /* ---------- Adaptation fenêtre ---------- */
 
 @media (max-width: 1120px) {
@@ -456,6 +498,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 
 @media (max-height: 760px) {
+  .rail { gap: 12px; padding-block: 12px; }
+  .rail nav { gap: 3px; }
+  .rail-item { padding: 7px 5px; }
   .topbar { height: 62px; flex-basis: 62px; }
   .presence-stage { width: 190px; height: 190px; }
   .core { width: 118px; height: 118px; }

@@ -57,8 +57,8 @@ def test_profiles_match_declared_extras():
 
 def test_profiles_are_explicit_and_complete():
     keys = [profile.key for profile in PROFILES]
-    assert len(keys) == len(set(keys)) == 9
-    assert {"core", "desktop", "audio", "tts", "vision", "monitoring", "local_ai", "online_ai", "automation"} == set(keys)
+    assert len(keys) == len(set(keys)) == 10
+    assert {"core", "desktop", "audio", "tts", "vision", "monitoring", "local_ai", "online_ai", "automation", "hotkey"} == set(keys)
     for profile in PROFILES:
         assert profile.label
         assert profile.description

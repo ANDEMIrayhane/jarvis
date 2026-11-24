@@ -35,6 +35,7 @@ PROFILES: tuple[ModuleProfile, ...] = (
     ModuleProfile("local_ai", "IA locale", "Connexion à Ollama", "llm", ("ollama",), ("ollama",)),
     ModuleProfile("online_ai", "IA en ligne", "Fournisseurs API et coffre à clés", "secrets", ("keyring",)),
     ModuleProfile("automation", "Automatisation", "Souris et clavier contrôlés", "automation", ("pyautogui",)),
+    ModuleProfile("hotkey", "Raccourci", "Ctrl+Alt+J pour appeler Jarvis", "hotkey", ("keyboard",)),
 )
 
 
