@@ -10,3 +10,4 @@ memory.json
 models/
 build/
 *.keyring
+ui/node_modules/
