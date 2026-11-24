@@ -18,7 +18,9 @@ function Metric({ icon, label, value }: { icon: ReactNode; label: string; value?
         <span className="metric-label">{label}</span>
         <strong>{value === undefined ? '—' : `${amount}%`}</strong>
       </div>
-      <div className="metric-track"><i style={{ width: `${amount}%` }} /></div>
+      <div className="metric-track" role="progressbar" aria-label={label} aria-valuenow={amount} aria-valuemin={0} aria-valuemax={100}>
+        <i style={{ width: `${amount}%` }} />
+      </div>
     </div>
   )
 }

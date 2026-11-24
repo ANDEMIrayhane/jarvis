@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Mic, Square } from 'lucide-react'
 import type { ChatMessage, MissionInfo } from '../types'
 
 type Props = {
+  id?: string
   messages: ChatMessage[]
   input: string
   onInput: (value: string) => void
@@ -27,6 +28,7 @@ const STATUS: Record<string, string> = {
 }
 
 export function Conversation({
+  id,
   messages,
   input,
   onInput,
@@ -43,16 +45,26 @@ export function Conversation({
   onMissionCancel,
 }: Props) {
   const [confirmStep, setConfirmStep] = useState(false)
+  const logRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setConfirmStep(false)
   }, [mission?.id, mission?.index])
 
+  // Suivre la réponse en flux, sans arracher la lecture à quelqu'un qui est
+  // remonté dans l'historique : on ne défile que si l'on est déjà près du bas.
+  useEffect(() => {
+    const log = logRef.current
+    if (!log) return
+    const presDuBas = log.scrollHeight - log.scrollTop - log.clientHeight < 120
+    if (presDuBas) log.scrollTop = log.scrollHeight
+  }, [messages, mission?.index, presence])
+
   const active = mission?.state === 'running' && mission.steps.length > 0
   const current = active ? mission.steps[mission.index] : null
 
   return (
-    <section className="panel conversation" aria-label="Conversation">
+    <section id={id} className="panel conversation" aria-label="Conversation">
       <header className="panel-head">
         <div>
           <span className="eyebrow">LIVE CONVERSATION</span>
@@ -61,12 +73,12 @@ export function Conversation({
         <span className="panel-badge">FR · LOCAL</span>
       </header>
 
-      <div className="messages" role="log" aria-live="polite">
+      <div className="messages" ref={logRef} role="log" aria-live="polite">
         {messages.length === 0 && !active && (
           <div className="empty-state">
             <span className="empty-icon">◈</span>
-            <strong>Le noyau est en veille.</strong>
-            <p>Écris une demande ou active le micro. Les actions sensibles demanderont confirmation.</p>
+            <strong>Bonjour, je suis là.</strong>
+            <p>Écrivez une demande ou activez le micro. Tout se passe sur cet ordinateur ; les actions sensibles demanderont confirmation.</p>
           </div>
         )}
         {messages.slice(-12).map((message) => (
@@ -80,8 +92,8 @@ export function Conversation({
               <p>{message.text}{message.streaming && <span className="caret" aria-label="réponse en cours" />}</p>
               {message.pending_action && (
                 <div className="inline-actions">
-                  <button className="tiny primary" onClick={onConfirm}>Confirmer</button>
-                  <button className="tiny" onClick={onCancel}>Annuler</button>
+                  <button type="button" className="tiny primary" onClick={onConfirm}>Confirmer</button>
+                  <button type="button" className="tiny" onClick={onCancel}>Annuler</button>
                 </div>
               )}
             </div>
@@ -110,15 +122,15 @@ export function Conversation({
             {current && <p className="mission-current">À faire : {current.label}</p>}
             <div className="inline-actions">
               {!confirmStep ? (
-                <button className="tiny primary" onClick={() => setConfirmStep(true)}>Étape suivante</button>
+                <button type="button" className="tiny primary" onClick={() => setConfirmStep(true)}>Étape suivante</button>
               ) : (
                 <>
-                  <button className="tiny primary" onClick={() => { setConfirmStep(false); onMissionNext(true) }}>Confirmer l'étape</button>
-                  <button className="tiny" onClick={() => setConfirmStep(false)}>Retour</button>
+                  <button type="button" className="tiny primary" onClick={() => { setConfirmStep(false); onMissionNext(true) }}>Confirmer l'étape</button>
+                  <button type="button" className="tiny" onClick={() => setConfirmStep(false)}>Retour</button>
                 </>
               )}
-              <button className="tiny" onClick={onMissionUndo}>Annuler la dernière</button>
-              <button className="tiny" onClick={onMissionCancel}>Abandonner</button>
+              <button type="button" className="tiny" onClick={onMissionUndo}>Annuler la dernière</button>
+              <button type="button" className="tiny" onClick={onMissionCancel}>Abandonner</button>
             </div>
           </div>
         )}
@@ -127,13 +139,14 @@ export function Conversation({
       {pendingAction && (
         <div className="pending-banner">
           <span>Action en attente de confirmation</span>
-          <button className="tiny primary" onClick={onConfirm}>Confirmer</button>
-          <button className="tiny" onClick={onCancel}>Annuler</button>
+          <button type="button" className="tiny primary" onClick={onConfirm}>Confirmer</button>
+          <button type="button" className="tiny" onClick={onCancel}>Annuler</button>
         </div>
       )}
 
       <div className="composer">
         <button
+          type="button"
           className={`mic-button ${listening ? 'active' : ''}`}
           onClick={onListen}
           aria-label={listening ? 'Arrêter l’écoute' : 'Activer le microphone'}
@@ -150,7 +163,7 @@ export function Conversation({
           placeholder="Écris à Jarvis…"
           aria-label="Message à Jarvis"
         />
-        <button className="send-button" onClick={onSend} aria-label="Envoyer">
+        <button type="button" className="send-button" onClick={onSend} aria-label="Envoyer">
           <ArrowUp size={18} />
         </button>
       </div>

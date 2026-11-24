@@ -1,6 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Clock3, Download, History, KeyRound, Mic2, Search, Settings2, ShieldCheck, X } from 'lucide-react'
 import type { AuditEntry, HotkeyInfo, ModelInfo, Profile, ProviderInfo, ToolsInfo, VisionInfo } from '../types'
+
+/** Un panneau modal se ferme avec Échap et reçoit le focus à l'ouverture.
+ *  Le rappel de fermeture est gardé dans une ref : sinon, chaque rendu du
+ *  parent recréerait la fonction et volerait le focus d'un champ en cours
+ *  de saisie. */
+function useSheet(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    if (!open) return
+    ref.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close.current()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open])
+  return ref
+}
 
 type ModulesProps = {
   open: boolean
@@ -12,17 +32,18 @@ type ModulesProps = {
 
 export function ModuleSheet({ open, onClose, profiles, notice, onInstall }: ModulesProps) {
   const [confirming, setConfirming] = useState<string | null>(null)
+  const sheetRef = useSheet(open, onClose)
   if (!open) return null
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Gestionnaire de modules" onMouseDown={onClose}>
-      <div className="sheet" onMouseDown={(event) => event.stopPropagation()}>
+      <div ref={sheetRef} tabIndex={-1} className="sheet" onMouseDown={(event) => event.stopPropagation()}>
         <header className="sheet-head">
           <div>
             <span className="eyebrow">JARVIS / MODULE CONTROL</span>
             <h2>Gestionnaire de modules</h2>
             <p>Rien n'est installé automatiquement. Chaque ajout est confirmé.</p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
         </header>
         {notice && <div className="notice">{notice}</div>}
         <div className="module-list">
@@ -62,17 +83,18 @@ type HistoryProps = {
 }
 
 export function HistorySheet({ open, onClose, entries }: HistoryProps) {
+  const sheetRef = useSheet(open, onClose)
   if (!open) return null
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Historique local" onMouseDown={onClose}>
-      <div className="sheet" onMouseDown={(event) => event.stopPropagation()}>
+      <div ref={sheetRef} tabIndex={-1} className="sheet" onMouseDown={(event) => event.stopPropagation()}>
         <header className="sheet-head">
           <div>
             <span className="eyebrow">JARVIS / AUDIT LOCAL</span>
             <h2><History size={19} /> Historique</h2>
             <p>Propositions, confirmations, annulations et résultats. Aucune clé n'est enregistrée ici.</p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
         </header>
         {entries.length === 0 ? (
           <p className="empty-note">Aucun événement pour le moment.</p>
@@ -112,17 +134,18 @@ export function ToolsSheet({ open, onClose, tools, onAction }: ToolsProps) {
   const [start, setStart] = useState('')
   const [folder, setFolder] = useState('')
   const [query, setQuery] = useState('')
+  const sheetRef = useSheet(open, onClose)
   if (!open) return null
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Outils locaux" onMouseDown={onClose}>
-      <div className="sheet wide" onMouseDown={(event) => event.stopPropagation()}>
+      <div ref={sheetRef} tabIndex={-1} className="sheet wide" onMouseDown={(event) => event.stopPropagation()}>
         <header className="sheet-head">
           <div>
             <span className="eyebrow">JARVIS / OUTILS LOCAUX</span>
             <h2>Votre organisation</h2>
             <p>Tout reste sur cet ordinateur, dans {tools?.data_dir ?? 'votre dossier Jarvis'}.</p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
         </header>
         <div className="tools-grid">
           <section className="tool-block">
@@ -227,19 +250,20 @@ export function SettingsSheet({
     }
   }, [open, provider, models])
 
+  const sheetRef = useSheet(open, onClose)
   if (!open) return null
   const providers = provider?.supported ?? ['ollama', 'openrouter', 'anthropic', 'gemini']
   const installed = [...new Set([...models?.ollama ?? [], model])]
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Réglages" onMouseDown={onClose}>
-      <div className="sheet narrow" onMouseDown={(event) => event.stopPropagation()}>
+      <div ref={sheetRef} tabIndex={-1} className="sheet narrow" onMouseDown={(event) => event.stopPropagation()}>
         <header className="sheet-head">
           <div>
             <span className="eyebrow">JARVIS / RÉGLAGES</span>
             <h2>Fournisseur & modèles</h2>
             <p>Les clés vont dans le coffre système, jamais dans un fichier.</p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
         </header>
         <div className="field">
           <label htmlFor="provider">Fournisseur</label>

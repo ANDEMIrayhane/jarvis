@@ -240,18 +240,32 @@ export default function App() {
 
   const detail = DETAILS[presence]
   const online = dashboard?.provider?.online ?? false
+  const activeNav = modulesOpen
+    ? 'modules'
+    : settingsOpen
+      ? 'securite'
+      : historyOpen
+        ? 'historique'
+        : toolsOpen
+          ? 'outils'
+          : 'dialogue'
+  const navProps = (key: string) => ({
+    className: `rail-item${activeNav === key ? ' active' : ''}`,
+    'aria-current': activeNav === key ? ('page' as const) : undefined,
+  })
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#conversation">Aller à la conversation</a>
       <aside className="rail">
         <div className="rail-brand"><span>◈</span></div>
         <nav aria-label="Navigation principale">
-          <button className="rail-item active" title="Conversation" onClick={focusInput}><MessageSquare size={19} /><span>Dialogue</span></button>
-          <button className="rail-item" title="Outils locaux" onClick={() => { setToolsOpen(true); void load(true) }}><Wrench size={19} /><span>Outils</span></button>
-          <button className="rail-item" title="Historique local" onClick={() => { setHistoryOpen(true); void load(true) }}><History size={19} /><span>Historique</span></button>
+          <button {...navProps('dialogue')} title="Conversation" onClick={focusInput}><MessageSquare size={19} /><span>Dialogue</span></button>
+          <button {...navProps('outils')} title="Outils locaux" onClick={() => { setToolsOpen(true); void load(true) }}><Wrench size={19} /><span>Outils</span></button>
+          <button {...navProps('historique')} title="Historique local" onClick={() => { setHistoryOpen(true); void load(true) }}><History size={19} /><span>Historique</span></button>
           <button className="rail-item" title="État du système" onClick={() => document.querySelector('.system-bar')?.scrollIntoView({ behavior: 'smooth' })}><Terminal size={19} /><span>État</span></button>
-          <button className="rail-item" title="Modules" onClick={() => setModulesOpen(true)}><Boxes size={19} /><span>Modules</span></button>
-          <button className="rail-item" title="Sécurité et réglages" onClick={() => { setSettingsOpen(true); void load(true) }}><ShieldCheck size={19} /><span>Sécurité</span></button>
+          <button {...navProps('modules')} title="Modules" onClick={() => setModulesOpen(true)}><Boxes size={19} /><span>Modules</span></button>
+          <button {...navProps('securite')} title="Sécurité et réglages" onClick={() => { setSettingsOpen(true); void load(true) }}><ShieldCheck size={19} /><span>Sécurité</span></button>
         </nav>
         <div className="rail-footer"><span className="avatar">R</span><span className="rail-footer-text"><b>Rayhane</b><small>ADMIN LOCAL</small></span></div>
       </aside>
@@ -273,8 +287,8 @@ export default function App() {
         <main className="main-grid">
           <section className="hero panel">
             <div className="hero-head">
-              <span className="eyebrow">PRESENCE / CORE</span>
-              <span className="hero-index">01 — 04</span>
+              <span className="eyebrow">État du noyau</span>
+              <span className="hero-index">EN DIRECT</span>
             </div>
             <PresenceCore state={presence} label={detail.label} detail={detail.detail} />
             <div className="hero-footer">
@@ -282,14 +296,16 @@ export default function App() {
               <div className="hero-stat"><Command size={15} /><span>Actions validées</span><b>{dashboard?.metrics?.successful ?? 0}</b></div>
               <div className="hero-stat"><ShieldCheck size={15} /><span>Mémoire</span><b>{dashboard?.memory?.facts?.length ?? 0} faits</b></div>
             </div>
+            <span className="quick-label">Actions rapides</span>
             <div className="quick-actions">
-              <button onClick={() => void send('/time')}>Heure locale</button>
-              <button onClick={() => void send('/status')}>Statut</button>
-              <button onClick={() => void send('ouvre la calculatrice')}>Calculatrice</button>
+              <button type="button" onClick={() => void send('/time')}>Heure locale</button>
+              <button type="button" onClick={() => void send('/status')}>Statut</button>
+              <button type="button" onClick={() => void send('ouvre la calculatrice')}>Calculatrice</button>
             </div>
           </section>
 
           <Conversation
+            id="conversation"
             messages={messages}
             input={input}
             onInput={setInput}

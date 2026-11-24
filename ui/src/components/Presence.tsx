@@ -58,7 +58,7 @@ export function PresenceCore({ state, label, detail }: Props) {
           transition={{ duration: 12, repeat: Infinity, ease: 'linear' }}
         />
       </div>
-      <div className="presence-caption">
+      <div className="presence-caption" aria-live="polite" aria-atomic="true">
         <span className="presence-label"><i /> {LABELS[state]}</span>
         <strong>{label}</strong>
         <p>{detail}</p>
