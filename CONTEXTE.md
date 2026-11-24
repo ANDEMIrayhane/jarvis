@@ -97,6 +97,10 @@ Détail : [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## 7. Procédure Windows
 
+Méthode recommandée pour un utilisateur non technique : installer Python 3.11+ (case **Add Python to PATH**) et Node.js 22 LTS, puis double-cliquer sur `INSTALLER.bat` à la racine du projet. Le script crée `.venv`, installe les dépendances, construit l’interface, vérifie les tests et lance Jarvis. Les jours suivants, double-cliquer sur `DEMARRER.bat`. Guide illustré : `docs/INSTALLATION.md`.
+
+Méthode manuelle :
+
 ```powershell
 cd C:\Users\ADMIN\jarvis
 .\.venv\Scripts\python.exe -m pip install -e ".[desktop,monitor,secrets,dev]"

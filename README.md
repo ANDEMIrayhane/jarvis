@@ -4,6 +4,22 @@ Assistant personnel **local** pour Windows, pensé pour un utilisateur francopho
 
 > Refonte du 24 novembre 2026 : le projet a été restructuré autour d’un bus d’événements réel, d’un pont typé et d’une nouvelle console visuelle. Le travail est sur la branche `refonte/assistant-local-2026`, **non poussée et non fusionnée** dans `main`.
 
+## 0. Aperçu
+
+La console s’ouvre en français, en mode **HORS LIGNE** par défaut. Les états du noyau viennent du backend, pas d’une animation décorative.
+
+![Console principale de Jarvis](docs/images/01-console.png)
+
+| Dialogue et confirmation | Gestionnaire de modules | Réglages et secrets |
+|---|---|---|
+| ![Dialogue avec confirmation](docs/images/02-conversation.png) | ![Gestionnaire de modules](docs/images/03-modules.png) | ![Réglages](docs/images/04-reglages.png) |
+
+![Vision OCR locale](docs/images/05-vision.png)
+
+![Fenêtre à 960×640](docs/images/06-petite-fenetre.png)
+
+Guide illustré complet : [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+
 ## 1. Cap produit — inchangé
 
 - Local d’abord : aucun appel distant en mode hors ligne, y compris vers une adresse Ollama externe.
@@ -54,12 +70,35 @@ Les versions du frontend sont **épinglées** dans `ui/package.json`; `ui/packag
 
 Le frontend n’appelle **jamais** un fournisseur IA ni une clé API. Il passe uniquement par `window.pywebview.api`.
 
-## 4. Installation Windows
+## 4. Installation Windows — méthode simple
+
+Aucune ligne de commande à connaître :
+
+1. Installez **Python 3.11+** depuis [python.org/downloads](https://www.python.org/downloads/) en cochant **« Add Python to PATH »**.
+2. Installez **Node.js 22 LTS** depuis [nodejs.org](https://nodejs.org/) avec les options par défaut.
+3. Dans le dossier du projet, **double-cliquez sur `INSTALLER.bat`**.
+
+Le script vérifie les deux programmes, crée l’environnement, installe les composants, prépare l’interface, lance les tests puis ouvre Jarvis. Si Python ou Node.js manque, il ouvre tout seul la page de téléchargement et vous explique la marche à suivre.
+
+Au quotidien, il suffit de **double-cliquer sur `DEMARRER.bat`**. Le guide illustré est dans [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+
+### Ce que fait `INSTALLER.bat`
+
+| Étape | Action |
+|---|---|
+| 1/4 | Crée `.venv` avec le Python installé |
+| 2/4 | Installe `.[desktop,monitor,secrets,dev]` dans cet environnement |
+| 3/4 | Lance `npm ci` puis `npm run build` dans `ui/` |
+| 4/4 | Exécute `pytest -q`, puis appelle `DEMARRER.bat` |
+
+Le lancement utilise `pythonw.exe` quand il existe : la fenêtre noire ne reste pas ouverte derrière Jarvis.
+
+### Installation manuelle (avancée)
 
 Depuis PowerShell, dans le clone :
 
 ```powershell
-py -3.11 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e ".[desktop,monitor,secrets,dev]"

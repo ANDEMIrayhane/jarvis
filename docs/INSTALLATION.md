@@ -1,0 +1,84 @@
+# Installer Jarvis sans être informaticien
+
+Ce guide est fait pour une personne qui veut **juste que ça marche**. Pas besoin de connaître PowerShell ou Python.
+
+## 1. Ce dont vous avez besoin
+
+Deux petits programmes gratuits, à installer **une seule fois** :
+
+| Programme | Pourquoi | Téléchargement |
+|---|---|---|
+| Python 3.11 ou plus récent | Fait fonctionner le cerveau de Jarvis | [python.org/downloads](https://www.python.org/downloads/) |
+| Node.js 22 LTS | Prépare la fenêtre et les boutons | [nodejs.org](https://nodejs.org/) |
+
+**Important pour Python :** pendant l’installation, coche la case **« Add Python to PATH »** en bas de la fenêtre. C’est la seule étape piège.
+
+## 2. Installation en une action
+
+1. Téléchargez ou copiez le dossier du projet sur votre PC, par exemple dans `C:\Users\VotrePrenom\jarvis`.
+2. Ouvrez ce dossier.
+3. **Double-cliquez sur `INSTALLER.bat`.**
+
+Une fenêtre noire s’ouvre et affiche simplement où elle en est :
+
+```text
+[1/4] Creation de l'environnement Python...
+[2/4] Installation des composants Python...
+[3/4] Preparation de l'interface...
+[4/4] Verification rapide...
+Installation terminee. Lancement de Jarvis...
+```
+
+Patientez quelques minutes la première fois. À la fin, la fenêtre Jarvis s’ouvre toute seule.
+
+Si Python ou Node.js manque, le script ouvre automatiquement la bonne page de téléchargement et vous explique quoi faire. Il n’y a rien à taper.
+
+## 3. Ouvrir Jarvis les autres jours
+
+Double-cliquez sur **`DEMARRER.bat`**.
+
+C’est tout. Le fichier `INSTALLER.bat` ne sert qu’une fois, ou après une mise à jour du projet.
+
+## 4. À quoi ressemble Jarvis
+
+La console s’ouvre en français, en mode **HORS LIGNE** par défaut. Les boutons importants sont toujours visibles : micro, modules, vision OCR et sécurité.
+
+![Console principale de Jarvis](images/01-console.png)
+
+Vous écrivez une demande dans la barre en bas. Si Jarvis propose une action du PC, il demande toujours **Confirmer** ou **Annuler** avant de la faire.
+
+![Dialogue avec confirmation](images/02-conversation.png)
+
+Le bouton **MODULES** montre ce qui est prêt et ce qui manque. Rien ne s’installe sans que vous le demandiez, puis vous devez confirmer une deuxième fois.
+
+![Gestionnaire de modules](images/03-modules.png)
+
+Le bouton **Sécurité** sert à choisir le fournisseur et à enregistrer une clé API. La clé va dans le coffre du Windows, jamais dans un fichier du projet.
+
+![Réglages et secrets](images/04-reglages.png)
+
+Le bouton **VISION OCR** lit le texte affiché à l’écran. C’est désactivé au départ, et vous pouvez l’arrêter à tout moment.
+
+![Vision OCR locale](images/05-vision.png)
+
+Jarvis s’adapte aussi aux petites fenêtres.
+
+![Fenêtre réduite](images/06-petite-fenetre.png)
+
+## 5. Problèmes fréquents
+
+| Message ou situation | Solution simple |
+|---|---|
+| « Python n'est pas installé » | Installez Python depuis le lien, cochez **Add Python to PATH**, relancez `INSTALLER.bat` |
+| « Node.js n'est pas installé » | Installez Node.js LTS depuis le lien, relancez `INSTALLER.bat` |
+| « Une étape a échoué » | Relancez `INSTALLER.bat` une fois. Si ça revient, notez le dernier message affiché |
+| La fenêtre ne s’ouvre pas | Double-cliquez sur `DEMARRER.bat` ; si rien ne se passe, redémarrez le PC |
+| Le micro ne répond pas | Ouvrez **MODULES**, cherchez **Audio**, puis cliquez sur **Installer** et confirmez |
+| Pas de voix | Ouvrez **MODULES**, cherchez **Voix**, puis installez le profil et choisissez un modèle Piper local |
+| Vision OCR indisponible | Installez Tesseract avec le français et redémarrez Jarvis |
+
+## 6. Pour aller plus loin
+
+Une fois Jarvis ouvert, tapez `/help` pour voir les commandes. Le catalogue complet est dans [COMMANDS.md](COMMANDS.md) et les règles de sécurité dans [SECURITY.md](SECURITY.md).
+
+La méthode manuelle pour les personnes à l’aise en ligne de commande reste documentée dans le [README](../README.md), section 4.
