@@ -25,7 +25,7 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Aucun message `The system cannot find the batch label specified`.
 - [ ] `[1/4]` à `[4/4]` s'affichent dans l'ordre, puis « Installation terminee ».
 - [ ] `npm ci` réussit sans recours au fallback `npm install`.
-- [ ] Les 93 tests passent à l'étape `[4/4]`.
+- [ ] Les 99 tests passent à l'étape `[4/4]`.
 
 ## 3. Démarrage et journal
 
@@ -52,6 +52,13 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Un double-clic sur « Confirmer l'étape » n'exécute qu'une seule étape (jeton à usage unique).
 - [ ] Une installation refusée puis relancée depuis le bouton fonctionne : le jeton n'est pas réutilisé à tort.
 - [ ] Désinstallation d'un profil : paquets exclusifs retirés, profils essentiels protégés.
+- [ ] Installation d'un profil absent : la fenêtre reste utilisable pendant pip, une progression s'affiche, et le profil n'est marqué prêt qu'après vérification.
+- [ ] Un second clic sur une autre installation pendant la première répond « Une opération est déjà en cours » sans lancer de processus.
+- [ ] Le bouton « Annuler » interrompt réellement pip : aucun module n'est déclaré installé et le manifeste consigne l'annulation.
+- [ ] Si un module échoue pendant le premier lancement : message « Premier lancement incomplet » avec le nom du module, jamais « terminé ».
+- [ ] `/mode en-ligne`, `/mode hors-ligne`, `/mode online` et `/mode offline` basculent tous le même état réel.
+- [ ] Fournisseur indisponible : message d'erreur explicite, aucune réponse inventée, aucune stack trace.
+- [ ] Dans les réglages, un champ modifié n'est pas écrasé par le rafraîchissement automatique.
 
 ## 5. Interface et accessibilité
 

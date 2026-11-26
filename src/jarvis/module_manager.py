@@ -19,7 +19,8 @@ import subprocess
 import sys
 import tomllib
 from threading import Lock
-from typing import Any
+from time import monotonic
+from typing import Any, Callable
 
 from .events import EventBus
 
@@ -176,6 +177,53 @@ class ModuleManager:
     def _command_available(name: str) -> bool:
         return shutil.which(name) is not None
 
+    def _run_command(
+        self,
+        command: list[str],
+        timeout: int,
+        cancel: Callable[[], bool] | None = None,
+    ) -> tuple[subprocess.CompletedProcess[str], bool]:
+        """Lance pip de façon annulable ; renvoie (résultat, annulé).
+
+        Le chemin synchrone historique reste sur `subprocess.run`. Seules les
+        tâches lancées par le pont utilisent cette variante, qui peut réellement
+        interrompre le processus au lieu de promettre une annulation fictive.
+        """
+        process = subprocess.Popen(
+            command,
+            cwd=self.project_root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        started = monotonic()
+
+        def stop(kill: bool) -> tuple[str, str]:
+            if kill:
+                process.kill()
+            else:
+                process.terminate()
+            try:
+                return process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                return process.communicate()
+
+        try:
+            while True:
+                if cancel and cancel():
+                    return subprocess.CompletedProcess(command, -1, *stop(False)), True
+                try:
+                    output, errors = process.communicate(timeout=0.2)
+                    return subprocess.CompletedProcess(command, process.returncode, output, errors), False
+                except subprocess.TimeoutExpired:
+                    if monotonic() - started >= timeout:
+                        return subprocess.CompletedProcess(command, -1, *stop(False)), False
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
     def status(self, profile: ModuleProfile) -> dict[str, Any]:
         missing_python = [name for name in profile.python_modules if not self._python_available(name)]
         missing_commands = [name for name in profile.commands if not self._command_available(name)]
@@ -231,7 +279,13 @@ class ModuleManager:
     def verify(self, key: str) -> dict[str, Any]:
         return self.status(self._find(key))
 
-    def install(self, key: str, confirmed: bool = False) -> dict[str, Any]:
+    def install(
+        self,
+        key: str,
+        confirmed: bool = False,
+        progress: Callable[[str], None] | None = None,
+        cancel: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
         profile = self._find(key)
         before = self.status(profile)
         if before["available"]:
@@ -251,16 +305,23 @@ class ModuleManager:
         else:
             requirement = f".[{profile.extra}]" if profile.extra else "."
             command = [sys.executable, "-m", "pip", "install", "-e", requirement]
-            self._emit("module:progress", value=key, message=f"Installation de {profile.label}…")
+            started = f"Installation de {profile.label}…"
+            self._emit("module:progress", value=key, message=started)
+            if progress:
+                progress(started)
+            cancelled = False
             try:
-                completed = subprocess.run(
-                    command,
-                    cwd=self.project_root,
-                    capture_output=True,
-                    text=True,
-                    timeout=900,
-                    check=False,
-                )
+                if cancel is not None:
+                    completed, cancelled = self._run_command(command, 900, cancel)
+                else:
+                    completed = subprocess.run(
+                        command,
+                        cwd=self.project_root,
+                        capture_output=True,
+                        text=True,
+                        timeout=900,
+                        check=False,
+                    )
             except subprocess.TimeoutExpired:
                 result = {
                     "ok": False,
@@ -269,31 +330,40 @@ class ModuleManager:
                     "command": requirement,
                 }
             else:
-                # pip vient d'écrire dans l'environnement : sans cela,
-                # find_spec peut encore répondre « absent » dans ce processus.
-                importlib.invalidate_caches()
-                verification = self.status(profile)
-                if completed.returncode == 0 and verification["available"]:
-                    result = {
-                        "ok": True,
-                        "code": "installed",
-                        "message": f"Module {profile.label} installé et vérifié.",
-                        "verification": verification,
-                    }
-                else:
-                    detail = (completed.stderr or completed.stdout or "Erreur inconnue").strip().splitlines()[-1]
+                if cancelled:
                     result = {
                         "ok": False,
-                        "code": "install_failed",
-                        "message": f"Installation impossible : {detail[:200]}",
-                        "verification": verification,
+                        "code": "cancelled",
+                        "message": "Installation annulée. Aucun module n'est déclaré prêt.",
                     }
+                else:
+                    # pip vient d'écrire dans l'environnement : sans cela,
+                    # find_spec peut encore répondre « absent » dans ce processus.
+                    importlib.invalidate_caches()
+                    verification = self.status(profile)
+                    if completed.returncode == 0 and verification["available"]:
+                        result = {
+                            "ok": True,
+                            "code": "installed",
+                            "message": f"Module {profile.label} installé et vérifié.",
+                            "verification": verification,
+                        }
+                    else:
+                        detail = (completed.stderr or completed.stdout or "Erreur inconnue").strip().splitlines()[-1]
+                        result = {
+                            "ok": False,
+                            "code": "install_failed",
+                            "message": f"Installation impossible : {detail[:200]}",
+                            "verification": verification,
+                        }
             self.manifest.record(key, "install", result)
             self._emit(
                 "module:installed" if result["ok"] else "module:failed",
                 value=key,
                 message=result["message"],
             )
+            if progress:
+                progress(result["message"])
         self._last_install = result
         return result
 
@@ -318,7 +388,13 @@ class ModuleManager:
                 shared |= self._extra_packages(other.extra)
         return mine - shared
 
-    def uninstall(self, key: str, confirmed: bool = False) -> dict[str, Any]:
+    def uninstall(
+        self,
+        key: str,
+        confirmed: bool = False,
+        progress: Callable[[str], None] | None = None,
+        cancel: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
         profile = self._find(key)
         if profile.required:
             return {
@@ -340,16 +416,23 @@ class ModuleManager:
                 "message": "Aucun paquet n'appartient uniquement à ce profil.",
             }
         command = [sys.executable, "-m", "pip", "uninstall", "-y", *packages]
-        self._emit("module:progress", value=key, message=f"Désinstallation de {profile.label}…")
+        started = f"Désinstallation de {profile.label}…"
+        self._emit("module:progress", value=key, message=started)
+        if progress:
+            progress(started)
+        cancelled = False
         try:
-            completed = subprocess.run(
-                command,
-                cwd=self.project_root,
-                capture_output=True,
-                text=True,
-                timeout=300,
-                check=False,
-            )
+            if cancel is not None:
+                completed, cancelled = self._run_command(command, 300, cancel)
+            else:
+                completed = subprocess.run(
+                    command,
+                    cwd=self.project_root,
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
+                    check=False,
+                )
         except subprocess.TimeoutExpired:
             result = {
                 "ok": False,
@@ -358,36 +441,53 @@ class ModuleManager:
                 "command": " ".join(packages),
             }
         else:
-            importlib.invalidate_caches()
-            verification = self.status(profile)
-            note = ""
-            if profile.commands:
-                note = " Les programmes externes ne sont pas désinstallés."
-            result = {
-                "ok": completed.returncode == 0,
-                "code": "uninstalled" if completed.returncode == 0 else "uninstall_failed",
-                "message": (
-                    f"Module {profile.label} désinstallé et vérifié.{note}"
-                    if completed.returncode == 0
-                    else "Désinstallation impossible. Consulte le journal local."
-                ),
-                "packages": packages,
-                "verification": verification,
-            }
+            if cancelled:
+                result = {
+                    "ok": False,
+                    "code": "cancelled",
+                    "message": "Désinstallation annulée. Aucun paquet n'a été déclaré retiré.",
+                }
+            else:
+                importlib.invalidate_caches()
+                verification = self.status(profile)
+                note = ""
+                if profile.commands:
+                    note = " Les programmes externes ne sont pas désinstallés."
+                result = {
+                    "ok": completed.returncode == 0,
+                    "code": "uninstalled" if completed.returncode == 0 else "uninstall_failed",
+                    "message": (
+                        f"Module {profile.label} désinstallé et vérifié.{note}"
+                        if completed.returncode == 0
+                        else "Désinstallation impossible. Consulte le journal local."
+                    ),
+                    "packages": packages,
+                    "verification": verification,
+                }
         self.manifest.record(key, "uninstall", result)
         self._emit(
             "module:uninstalled" if result["ok"] else "module:failed",
             value=key,
             message=result["message"],
         )
+        if progress:
+            progress(result["message"])
         return result
 
-    def complete_onboarding(self, selection: Any, confirmed: bool = False) -> dict[str, Any]:
+    def complete_onboarding(
+        self,
+        selection: Any,
+        confirmed: bool = False,
+        progress: Callable[[str], None] | None = None,
+        cancel: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
         """Premier lancement : mémorise les choix puis installe les profils cochés.
 
         Le bouton de confirmation de l'interface vaut accord explicite pour la
         sélection entière. Chaque profil est ensuite vérifié pour son propre
-        compte, et son résultat est consigné dans le manifeste.
+        compte, et son résultat est consigné dans le manifeste. Le succès global
+        n'est annoncé que si **tous** les profils sont réellement prêts : un
+        échec partiel reste un échec, avec la liste des modules concernés.
         """
         chosen = self._parse_keys(selection)
         for key in chosen:
@@ -405,17 +505,40 @@ class ModuleManager:
         self._emit("module:onboarding", value="started", text=", ".join(keys))
         results: list[dict[str, Any]] = []
         for key in keys:
-            outcome = self.install(key, True)
+            outcome = self.install(
+                key, True, progress=progress, cancel=cancel
+            )
             results.append({"key": key, "ok": outcome["ok"], "code": outcome["code"]})
-            self._emit("module:progress", value=key, message=outcome["message"])
+            message = f"{key} : {outcome['message']}"
+            self._emit("module:progress", value=key, message=message)
+            if progress:
+                progress(message)
+            if cancel and cancel():
+                break
         ready = sum(1 for item in results if item["ok"])
+        failed = [item["key"] for item in results if not item["ok"]]
+        complete = not failed
         result = {
-            "ok": True,
-            "code": "onboarding_done",
-            "message": f"Premier lancement terminé : {ready}/{len(results)} profils prêts. Les autres sont listés dans le gestionnaire.",
+            "ok": complete,
+            "code": "onboarding_done" if complete else "onboarding_partial",
+            "message": (
+                f"Premier lancement terminé : {ready}/{len(results)} profils prêts."
+                if complete
+                else f"Premier lancement incomplet : {ready}/{len(results)} profils prêts. "
+                + "À installer depuis le gestionnaire : "
+                + ", ".join(failed)
+                + "."
+            ),
             "selected": keys,
+            "ready": ready,
+            "failed": failed,
             "results": results,
             "manifest": self.manifest.snapshot(),
         }
-        self._emit("module:onboarding", value="done", message=result["message"])
+        self._emit(
+            "module:onboarding",
+            value="done" if complete else "partial",
+            ok=complete,
+            message=result["message"],
+        )
         return result

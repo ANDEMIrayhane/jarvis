@@ -49,6 +49,8 @@ Depuis la phase 2, les opérations durables exposées au JavaScript (installatio
 
 Aucune installation au démarrage ni au clic sur une fonctionnalité manquante. Le gestionnaire affiche les dépendances manquantes, demande une confirmation dédiée, lance `sys.executable -m pip install -e .[extra]` sans shell, puis revérifie imports et binaires.
 
+Depuis la phase 3, une opération longue tourne dans `TaskRegistry` : le pont répond immédiatement `task_started`, expose `get_tasks()` / `cancel_task()` et diffuse `task:progress`, `task:done`, `task:failed`, `task:cancelled`. Une seule tâche durable à la fois (`task_busy` sinon). L'annulation est coopérative et interrompt réellement le processus pip. Le premier lancement ne rapporte `onboarding_done` que si **tous** les profils sont vérifiés prêts ; sinon `onboarding_partial` liste explicitement les échecs.
+
 ### 2.7 Interface
 
 Toutes les méthodes du pont renvoient un JSON valide. Les erreurs sont structurées et sans traceback. Les états visuels proviennent du `EventBus`; aucune valeur de démonstration n’est affichée comme réelle. Le mode `APERÇU` est explicite quand le pont pywebview est absent.
@@ -69,7 +71,9 @@ La fenêtre charge le build via le serveur HTTP **loopback intégré** de pywebv
 
 - `tests/test_assistant.py` : confirmations, annulation, shell refusé, mission sans exécution, événements.
 - `tests/test_providers.py` : fournisseurs distants bloqués hors ligne, clé requise, Ollama distant refusé.
-- `tests/test_bridge.py` : contrat JSON de chaque méthode, erreurs sans traceback, appel unique de sauvegarde de clé, jetons liés/expirés/à usage unique, sérialisation des appels.
+- `tests/test_bridge.py` : contrat JSON de chaque méthode, erreurs sans traceback, appel unique de sauvegarde de clé, jetons liés/expirés/à usage unique, sérialisation des appels, tâches uniques/progressives/annulables.
+- `tests/test_modules.py` : échecs d'installation enregistrés, premier lancement partiel jamais annoncé comme réussi, annulation non créditée comme succès.
+- `tests/test_assistant.py` : exception fournisseur sans réponse inventée ni secret dans les événements.
 - `tests/test_net.py` : loopback réel, redirections revalidées, aucune ouverture de socket hors périmètre.
 - `tests/test_desktop.py` : journal masqué, serveur local et origines restreintes.
 - `tests/test_telegram.py` : aucun token dans les journaux d'erreur.

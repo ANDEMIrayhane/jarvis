@@ -190,7 +190,9 @@ cd ..
 .\.venv\Scripts\python.exe -m compileall -q src
 ```
 
-État au 26 novembre 2026 : **93 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les vues historiques sont dans `docs/images/` ; les captures de l’interface rendue le 26 novembre, dont l'assistant de premier lancement, sont dans [`docs/today/`](docs/today/README.md). La validation sur le poste Windows cible reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
+État au 26 novembre 2026 : **99 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les vues historiques sont dans `docs/images/` ; les captures de l’interface rendue le 26 novembre, dont l'assistant de premier lancement, sont dans [`docs/today/`](docs/today/README.md). La validation sur le poste Windows cible reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
+
+Les opérations longues (installation, retrait, premier lancement, téléchargement de modèle) sont suivies et annulables : le pont annonce `task_started`, puis seulement le résultat vérifié. Un premier lancement partiel est signalé comme tel, et une exception du fournisseur ne produit jamais de réponse inventée.
 
 La CI GitHub Actions exécute exactement ces étapes sur `main`, les branches `refonte/**` et les pull requests.
 

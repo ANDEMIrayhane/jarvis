@@ -165,3 +165,42 @@ def test_uninstall_records_result_and_notes_external_binary(tmp_path, monkeypatc
     assert calls[0][-1] == "keyboard"
     assert manager.manifest.snapshot()["records"]["hotkey"][0]["operation"] == "uninstall"
     assert any(event["kind"] == "module:uninstalled" for event in bus.peek())
+
+
+def test_onboarding_never_claims_success_after_a_real_failure(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    monkeypatch.setattr(manager, "_python_available", lambda name: True)
+
+    def fake_install(key, confirmed, progress=None, cancel=None):
+        if key == "audio":
+            return {"ok": False, "code": "install_failed", "message": "échec réel"}
+        return {"ok": True, "code": "already_ready", "message": "déjà prêt"}
+
+    monkeypatch.setattr(manager, "install", fake_install)
+    result = manager.complete_onboarding(["audio"], confirmed=True)
+    assert result["ok"] is False
+    assert result["code"] == "onboarding_partial"
+    assert result["failed"] == ["audio"]
+    assert "audio" in result["message"]
+    assert result["ready"] == 2
+
+
+def test_cancelled_install_reports_cancellation_not_success(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    monkeypatch.setattr(manager, "_python_available", lambda name: name != "keyboard")
+    progress = []
+    monkeypatch.setattr(
+        manager,
+        "_run_command",
+        lambda *args, **kwargs: (
+            subprocess.CompletedProcess(args=[], returncode=0),
+            True,
+        ),
+    )
+    result = manager.install(
+        "hotkey", confirmed=True, progress=progress.append, cancel=lambda: True
+    )
+    assert result["ok"] is False
+    assert result["code"] == "cancelled"
+    assert progress and progress[-1] == result["message"]
+    assert manager.manifest.snapshot()["records"]["hotkey"][0]["status"] == "failed"

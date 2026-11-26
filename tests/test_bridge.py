@@ -42,6 +42,9 @@ BRIDGE_METHODS = (
     "mission_next",
     "mission_undo",
     "mission_cancel",
+    "get_tasks",
+    "cancel_task",
+    "wait_task",
 )
 
 
@@ -152,10 +155,17 @@ def test_raw_boolean_is_not_a_confirmation(settings, monkeypatch):
 def test_confirmation_token_is_bound_to_action_and_single_use(settings, monkeypatch):
     api = DesktopApi(settings)
     calls = []
-    monkeypatch.setattr(api.modules, "install", lambda key, confirmed: calls.append((key, confirmed)) or {"ok": True})
+    monkeypatch.setattr(
+        api.modules,
+        "install",
+        lambda key, confirmed, **kwargs: calls.append((key, confirmed)) or {"ok": True},
+    )
     token = _token(api, "install_module", "audio")
     assert decode(api.install_module("vision", token))["code"] == "confirmation_required"
-    assert decode(api.install_module("audio", token))["ok"] is True
+    started = decode(api.install_module("audio", token))
+    assert started["ok"] is True
+    assert started["code"] == "task_started"
+    assert decode(api.wait_task(started["task_id"]))["ok"] is True
     assert decode(api.install_module("audio", token))["code"] == "confirmation_required"
     assert calls == [("audio", True)]
 
@@ -183,11 +193,13 @@ def test_onboarding_confirmation_normalizes_selection(settings, monkeypatch):
     monkeypatch.setattr(
         api.modules,
         "complete_onboarding",
-        lambda keys, confirmed: calls.append((keys, confirmed)) or {"ok": True},
+        lambda keys, confirmed, **kwargs: calls.append((keys, confirmed)) or {"ok": True},
     )
     token = _token(api, "complete_onboarding", "vision,audio")
     result = decode(api.complete_onboarding(["audio", "vision"], token))
     assert result["ok"] is True
+    assert result["code"] == "task_started"
+    assert decode(api.wait_task(result["task_id"]))["ok"] is True
     assert calls == [(["audio", "vision"], True)]
 
 
@@ -211,3 +223,62 @@ def test_concurrent_calls_are_serialized_but_events_stay_readable(settings, monk
     release.set()
     worker.join(timeout=2)
     assert not worker.is_alive()
+
+
+def test_long_task_reports_progress_then_the_real_failure(settings, monkeypatch):
+    api = DesktopApi(settings)
+
+    def slow_install(key, confirmed, progress=None, cancel=None):
+        progress("Étape intermédiaire réelle")
+        return {"ok": False, "code": "install_failed", "message": "échec vérifié"}
+
+    monkeypatch.setattr(api.modules, "install", slow_install)
+    started = decode(api.install_module("audio", _token(api, "install_module", "audio")))
+    assert started["code"] == "task_started"
+    done = decode(api.wait_task(started["task_id"]))
+    assert done["status"] == "failed"
+    assert done["result"]["code"] == "install_failed"
+    tasks = decode(api.get_tasks())["tasks"]
+    assert tasks[-1]["status"] == "failed"
+    assert tasks[-1]["result"]["ok"] is False
+    kinds = [event["kind"] for event in decode(api.get_events())["events"]]
+    assert kinds.count("task:started") == 1
+    assert "task:progress" in kinds
+    assert "task:failed" in kinds
+
+
+def test_only_one_durable_task_runs_at_a_time(settings, monkeypatch):
+    api = DesktopApi(settings)
+    entered = Event()
+    release = Event()
+
+    def blocking(key, confirmed, progress=None, cancel=None):
+        entered.set()
+        assert release.wait(2)
+        return {"ok": True, "code": "installed"}
+
+    monkeypatch.setattr(api.modules, "install", blocking)
+    first = decode(api.install_module("audio", _token(api, "install_module", "audio")))
+    assert first["code"] == "task_started"
+    assert entered.wait(1)
+    second_token = _token(api, "install_module", "vision")
+    second = decode(api.install_module("vision", second_token))
+    assert second["code"] == "task_busy"
+    release.set()
+    assert decode(api.wait_task(first["task_id"]))["ok"] is True
+
+
+def test_cancelled_task_is_not_reported_as_success(settings, monkeypatch):
+    api = DesktopApi(settings)
+
+    def cooperative(key, confirmed, progress=None, cancel=None):
+        while not cancel():
+            pass
+        return {"ok": False, "code": "cancelled", "message": "Installation annulée."}
+
+    monkeypatch.setattr(api.modules, "install", cooperative)
+    started = decode(api.install_module("audio", _token(api, "install_module", "audio")))
+    assert decode(api.cancel_task(started["task_id"]))["code"] == "cancel_requested"
+    final = decode(api.wait_task(started["task_id"]))
+    assert final["status"] == "cancelled"
+    assert final["result"]["ok"] is False

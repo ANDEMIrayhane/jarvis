@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Check, Clock3, Download, History, KeyRound, Mic2, RotateCcw, Search, Settings2, ShieldCheck, Trash2, X } from 'lucide-react'
-import type { AuditEntry, HotkeyInfo, ModelInfo, ModuleManifest, Profile, ProviderInfo, ToolsInfo, VisionInfo } from '../types'
+import type { AuditEntry, BridgeTask, HotkeyInfo, ModelInfo, ModuleManifest, Profile, ProviderInfo, ToolsInfo, VisionInfo } from '../types'
 
 /** Un panneau modal se ferme avec Échap et reçoit le focus à l'ouverture.
  *  Le rappel de fermeture est gardé dans une ref : sinon, chaque rendu du
@@ -67,13 +67,15 @@ type ModulesProps = {
   profiles: Profile[]
   manifest: ModuleManifest | null
   notice: string
+  task?: BridgeTask | null
+  onCancelTask?: () => void
   onInstall: (profile: Profile) => void
   onUninstall: (profile: Profile) => void
   onReplayOnboarding: () => void
 }
 
 export function ModuleSheet({
-  open, onClose, profiles, manifest, notice, onInstall, onUninstall, onReplayOnboarding,
+  open, onClose, profiles, manifest, notice, task, onCancelTask, onInstall, onUninstall, onReplayOnboarding,
 }: ModulesProps) {
   const [confirming, setConfirming] = useState<{ key: string; action: 'install' | 'uninstall' } | null>(null)
   const sheetRef = useSheet(open, onClose)
@@ -89,7 +91,14 @@ export function ModuleSheet({
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
         </header>
-        {notice && <div className="notice">{notice}</div>}
+        {notice && (
+          <div className="notice" aria-live="polite">
+            {notice}
+            {task?.status === 'running' && (
+              <button type="button" className="tiny" onClick={onCancelTask}>Annuler</button>
+            )}
+          </div>
+        )}
         <button type="button" className="sat-button" onClick={onReplayOnboarding}>
           <RotateCcw size={13} /> Rejouer l'assistant de premier lancement
         </button>
@@ -164,12 +173,13 @@ type OnboardingProps = {
   open: boolean
   onClose: () => void
   profiles: Profile[]
+  notice?: string
   onFinish: (keys: string[]) => void
 }
 
 /** Premier lancement : l'utilisateur coche ses usages, puis confirme une seule
  *  fois. Les profils essentiels sont inclus sans être proposés au retrait. */
-export function OnboardingSheet({ open, onClose, profiles, onFinish }: OnboardingProps) {
+export function OnboardingSheet({ open, onClose, profiles, notice, onFinish }: OnboardingProps) {
   const [selected, setSelected] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
   const sheetRef = useSheet(open, onClose)
@@ -230,6 +240,7 @@ export function OnboardingSheet({ open, onClose, profiles, onFinish }: Onboardin
             })
           )}
         </div>
+        {notice && <div className="notice" aria-live="polite">{notice}</div>}
         <footer className="sheet-foot onboarding-foot">
           <ShieldCheck size={14} />
           <span>{selected.length} fonction(s) choisie(s) en plus des fonctions essentielles.</span>
@@ -413,8 +424,17 @@ export function SettingsSheet({
   const [confirmPull, setConfirmPull] = useState(false)
   const [voice, setVoice] = useState(models?.current_voice ?? '')
   const [vad, setVad] = useState(true)
+  // Le polling du pont fournit des objets neufs à chaque tour. Sans cette
+  // garde, chaque rafraîchissement écraserait les champs en cours de saisie.
+  const syncedOpen = useRef(false)
 
   useEffect(() => {
+    if (!open) {
+      syncedOpen.current = false
+      return
+    }
+    if (syncedOpen.current) return
+    syncedOpen.current = true
     if (provider) {
       setName(provider.provider)
       setModel(provider.model)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from jarvis.assistant import JarvisAssistant
 from jarvis.events import EventBus
 from jarvis.providers import ProviderRouter
@@ -74,6 +76,26 @@ def test_answer_is_available_when_provider_replies(settings):
     reply = assistant.handle("bonjour")
     assert reply.text == "Bonjour, je suis là."
     assert reply.level == "info"
+
+
+def test_provider_exception_is_reported_without_an_invented_answer(settings):
+    bus = EventBus()
+    providers = ProviderRouter(settings, bus=bus)
+
+    def explode(text, system):
+        raise RuntimeError("secret-dans-la-trace")
+
+    providers.ask = explode
+    assistant = JarvisAssistant(settings, bus=bus, providers=providers)
+    reply = assistant.handle("bonjour")
+    assert reply.level == "error"
+    assert "fournisseur" in reply.text.lower()
+    events = bus.peek()
+    assert any(event["kind"] == "provider:error" for event in events)
+    assert "secret-dans-la-trace" not in json.dumps(events, ensure_ascii=False)
+    assert any(
+        event["kind"] == "assistant:done" and event["ok"] is False for event in events
+    )
 
 
 def test_presence_events_are_emitted(settings):

@@ -37,6 +37,8 @@ def test_safe_commands_are_explicit():
     assert "Heure locale" in registry.dispatch("/time").text
     assert registry.dispatch("/mode").intent == "error"
     assert registry.dispatch("/mode online").intent == "mode"
+    assert registry.dispatch("/mode en-ligne").action == "online"
+    assert registry.dispatch("/mode hors-ligne").action == "offline"
     assert registry.dispatch("dir C:/").intent == "unknown"
 
 

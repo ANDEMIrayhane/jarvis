@@ -44,11 +44,20 @@ class CommandRegistry:
             now = datetime.now(self._zone).strftime("%Y-%m-%d %H:%M:%S %Z")
             return CommandResult(f"Heure locale : {now}", intent="time")
         if name == "/mode":
-            if argument.casefold() not in {"offline", "online", "hors-ligne", "en-ligne"}:
+            aliases = {
+                "offline": "offline",
+                "hors-ligne": "offline",
+                "horsligne": "offline",
+                "online": "online",
+                "en-ligne": "online",
+                "enligne": "online",
+            }
+            mode = aliases.get(argument.casefold())
+            if mode is None:
                 return CommandResult(
                     "Utilise /mode offline ou /mode online.", intent="error", level="error"
                 )
-            return CommandResult(argument, intent="mode", action=argument)
+            return CommandResult(mode, intent="mode", action=mode)
         if name in {"/confirm", "confirmer", "oui", "confirme"}:
             return CommandResult("Confirmation reçue.", intent="confirm")
         if name in {"/cancel", "annuler", "non"}:

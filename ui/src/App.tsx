@@ -30,6 +30,7 @@ import type {
   ApiResponse,
   AuditEntry,
   BridgeEvent,
+  BridgeTask,
   ChatMessage,
   Dashboard,
   HotkeyInfo,
@@ -78,6 +79,7 @@ export default function App() {
   const [history, setHistory] = useState<AuditEntry[]>([])
   const [tools, setTools] = useState<ToolsInfo | null>(null)
   const [models, setModels] = useState<ModelInfo | null>(null)
+  const [tasks, setTasks] = useState<BridgeTask[]>([])
   const [hotkey, setHotkey] = useState<HotkeyInfo | null>(null)
   const [modulesOpen, setModulesOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
@@ -92,6 +94,7 @@ export default function App() {
   const messageId = useRef(0)
   const levelRef = useRef(0)
   const onboardingChecked = useRef(false)
+  const onboardingTask = useRef<string | null>(null)
   const focusInput = () => document.querySelector<HTMLInputElement>('.composer input')?.focus()
 
   const addMessage = (role: ChatMessage['role'], text: string, level = 'info', action: string | null = null) => {
@@ -111,6 +114,8 @@ export default function App() {
     const modules = await callApi<ModuleInfo>('get_modules')
     if (modules?.profiles) setProfiles(modules.profiles)
     if (modules?.manifest) setManifest(modules.manifest)
+    const state = await callApi<{ tasks: BridgeTask[] }>('get_tasks')
+    if (state?.tasks) setTasks(state.tasks)
     if (!full) return
     const [audit, localTools, catalog, shortcut] = await Promise.all([
       callApi<{ ok?: boolean; entries: AuditEntry[] }>('get_history'),
@@ -127,6 +132,12 @@ export default function App() {
   const show = (result: ApiResponse | null, fallback: string) => {
     setToast(typeof result?.message === 'string' ? result.message : fallback)
   }
+
+  const activeTask =
+    tasks.find((task) => task.status === 'running' || task.status === 'cancelling') ?? null
+  const moduleTask = activeTask && ['install_module', 'uninstall_module', 'complete_onboarding'].includes(activeTask.kind)
+    ? activeTask
+    : null
 
   const send = async (raw: string, echo = true) => {
     const text = raw.trim()
@@ -187,24 +198,40 @@ export default function App() {
   }
 
   const install = async (profile: Profile) => {
-    const result = await callConfirmedApi<{ message?: string; ok?: boolean }>('install_module', profile.key, profile.key)
-    setNotice(result?.message ?? `Installation de ${profile.label} terminée.`)
+    const result = await callConfirmedApi<{ message?: string; code?: string }>('install_module', profile.key, profile.key)
+    setNotice(result?.message ?? `Installation de ${profile.label} impossible.`)
     setToast(result?.message ?? '')
     await load(true)
   }
 
   const uninstall = async (profile: Profile) => {
-    const result = await callConfirmedApi<{ message?: string; ok?: boolean }>('uninstall_module', profile.key, profile.key)
-    setNotice(result?.message ?? `Retrait de ${profile.label} terminé.`)
+    const result = await callConfirmedApi<{ message?: string; code?: string }>('uninstall_module', profile.key, profile.key)
+    setNotice(result?.message ?? `Retrait de ${profile.label} impossible.`)
     setToast(result?.message ?? '')
     await load(true)
   }
 
   const finishOnboarding = async (keys: string[]) => {
     const target = [...keys].sort().join(',')
-    const result = await callConfirmedApi<{ message?: string; ok?: boolean }>('complete_onboarding', target, keys)
-    setOnboardingOpen(false)
+    const result = await callConfirmedApi<{ message?: string; code?: string; task_id?: string }>(
+      'complete_onboarding', target, keys,
+    )
+    if (result?.code === 'task_started') {
+      // On garde la feuille ouverte : la fermer maintenant ferait croire que
+      // l'installation est finie alors qu'elle vient de commencer.
+      onboardingTask.current = typeof result.task_id === 'string' ? result.task_id : null
+    } else {
+      onboardingTask.current = null
+      setOnboardingOpen(false)
+    }
     if (result?.message) setToast(result.message)
+    await load(true)
+  }
+
+  const cancelActiveTask = async () => {
+    if (!activeTask) return
+    const result = await callApi<{ message?: string }>('cancel_task', activeTask.id)
+    show(result, 'Annulation demandée.')
     await load(true)
   }
 
@@ -261,6 +288,15 @@ export default function App() {
           )
         }
         if (event.kind === 'assistant:done') setPresence('idle')
+        if (typeof event.task_id === 'string' && event.kind.startsWith('task:')) {
+          if (event.kind === 'task:done' || event.kind === 'task:failed' || event.kind === 'task:cancelled') {
+            setToast(event.message ?? 'Opération terminée.')
+            if (event.task_id === onboardingTask.current) {
+              onboardingTask.current = null
+              setOnboardingOpen(false)
+            }
+          }
+        }
         if (event.kind === 'mission:update' && event.mission) setMission(event.mission)
         if (event.kind === 'hotkey:pressed') void listen()
         if (event.kind === 'vision:update' && typeof event.enabled === 'boolean') {
@@ -552,7 +588,9 @@ export default function App() {
         onClose={() => setModulesOpen(false)}
         profiles={profiles}
         manifest={manifest}
-        notice={notice}
+        notice={moduleTask ? moduleTask.message : notice}
+        task={moduleTask}
+        onCancelTask={() => void cancelActiveTask()}
         onInstall={(profile) => void install(profile)}
         onUninstall={(profile) => void uninstall(profile)}
         onReplayOnboarding={() => { setModulesOpen(false); setOnboardingOpen(true) }}
@@ -561,6 +599,7 @@ export default function App() {
         open={onboardingOpen}
         onClose={() => setOnboardingOpen(false)}
         profiles={profiles}
+        notice={activeTask?.kind === 'complete_onboarding' ? activeTask.message : ''}
         onFinish={(keys) => void finishOnboarding(keys)}
       />
       <HistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} entries={history} />

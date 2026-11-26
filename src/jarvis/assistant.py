@@ -14,6 +14,7 @@ commande `/` ou par une mission dont chaque étape est confirmée.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 import re
 
 from .actions import CATALOG, SafeActionExecutor
@@ -55,6 +56,8 @@ PROMPTS: dict[str, str] = {
     "lock_workstation": "Veux-tu verrouiller Windows ?",
     "shutdown": "Confirmer l'arrêt de Windows dans 30 secondes ?",
 }
+
+LOG = logging.getLogger("jarvis.assistant")
 
 _MINUTES = re.compile(r"(\d{1,3})\s*minutes?", re.IGNORECASE)
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
@@ -315,12 +318,29 @@ class JarvisAssistant:
 
         self.bus.emit("presence", value="think")
         self.providers.on_token = lambda piece: self.bus.emit("assistant:token", text=piece)
+        answer: str | None = None
+        provider_error = False
         try:
             answer = self.providers.ask(value, SYSTEM_PROMPT)
+        except Exception as exc:
+            # Sans initialisation, toute erreur fournisseur levait une
+            # UnboundLocalError et l'UI n'apprenait jamais la fin de la réponse.
+            provider_error = True
+            LOG.error("Fournisseur indisponible : %s", type(exc).__name__)
+            self.audit.record("provider_error", type(exc).__name__, ok=False)
+            self.bus.emit(
+                "provider:error",
+                code="provider_exception",
+                message="Le fournisseur local n'a pas répondu. Aucune réponse n'a été inventée.",
+            )
         finally:
             self.providers.on_token = None
             self.bus.emit("presence", value="idle")
             self.bus.emit("assistant:done", ok=bool(answer))
+        if provider_error:
+            return self._reply(
+                "Le fournisseur IA a échoué. Réessaie ou utilise les outils locaux.", "error"
+            )
         if answer:
             return self._reply(answer)
         return self._reply(

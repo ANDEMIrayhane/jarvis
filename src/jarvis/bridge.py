@@ -37,6 +37,7 @@ from .hotkey import HotkeyManager
 from .models import ModelCatalog
 from .module_manager import ModuleManager
 from .monitor import SystemMonitor
+from .tasks import TaskRegistry
 from .vision import ScreenVision
 
 LOG = logging.getLogger("jarvis.bridge")
@@ -116,6 +117,7 @@ class DesktopApi:
         self._lock = RLock()
         self._confirmations = _Confirmations()
         self.bus = bus or EventBus()
+        self.tasks = TaskRegistry(bus=self.bus)
         self.settings = settings or Settings.from_env()
         self.assistant = JarvisAssistant(self.settings, bus=self.bus)
         self.monitor = SystemMonitor()
@@ -186,6 +188,52 @@ class DesktopApi:
             "code": "confirmation_required",
             "message": "Confirmation absente, expirée ou déjà utilisée. Recommence depuis le bouton.",
         }
+
+    def _start_task(
+        self,
+        kind: str,
+        target: str,
+        work: Callable[[Any], dict[str, Any]],
+        message: str,
+    ) -> dict[str, Any]:
+        """Lance une opération longue sans retenir le verrou du pont."""
+        if self.tasks.has_running():
+            return {
+                "ok": False,
+                "code": "task_busy",
+                "message": "Une opération est déjà en cours. Attends sa fin avant d'en lancer une autre.",
+            }
+        task = self.tasks.start(kind, target, work)
+        return {
+            "ok": True,
+            "code": "task_started",
+            "task_id": task["id"],
+            "task": task,
+            "message": message,
+        }
+
+    @serialized
+    def get_tasks(self) -> str:
+        """État des opérations longues : aucune valeur n'est inventée ici."""
+        return self._call(lambda: self.tasks.snapshot())
+
+    @serialized
+    def cancel_task(self, task_id: str = "") -> str:
+        return self._call(lambda: self.tasks.cancel(str(task_id or "")))
+
+    def wait_task(self, task_id: str = "", timeout: float = 30.0) -> str:
+        """Attend une tâche ; lecteur non sérialisé, pour les tests et le diagnostic."""
+        def operation() -> dict[str, Any]:
+            task = self.tasks.wait(str(task_id or ""), float(timeout))
+            if task is None:
+                return {
+                    "ok": False,
+                    "code": "unknown_task",
+                    "message": "Tâche inconnue.",
+                }
+            return {"ok": task["status"] == "done", "code": task["status"], **task}
+
+        return self._call(operation)
 
     @serialized
     def request_confirmation(self, action: str, target: str = "") -> str:
@@ -340,7 +388,14 @@ class DesktopApi:
             granted, error = self._confirm("install_module", target, confirmation)
             if not granted:
                 return error
-            return self.modules.install(target, True)
+            return self._start_task(
+                "install_module",
+                target,
+                lambda ctx: self.modules.install(
+                    target, True, progress=ctx.progress, cancel=lambda: ctx.cancelled
+                ),
+                f"Installation de {target} lancée. La progression est affichée en direct.",
+            )
 
         return self._call(operation)
 
@@ -354,7 +409,14 @@ class DesktopApi:
             granted, error = self._confirm("uninstall_module", target, confirmation)
             if not granted:
                 return error
-            return self.modules.uninstall(target, True)
+            return self._start_task(
+                "uninstall_module",
+                target,
+                lambda ctx: self.modules.uninstall(
+                    target, True, progress=ctx.progress, cancel=lambda: ctx.cancelled
+                ),
+                f"Retrait de {target} lancé. La progression est affichée en direct.",
+            )
 
         return self._call(operation)
 
@@ -379,7 +441,14 @@ class DesktopApi:
             granted, error = self._confirm("complete_onboarding", target, confirmation)
             if not granted:
                 return error
-            return self.modules.complete_onboarding(keys, True)
+            return self._start_task(
+                "complete_onboarding",
+                target,
+                lambda ctx: self.modules.complete_onboarding(
+                    keys, True, progress=ctx.progress, cancel=lambda: ctx.cancelled
+                ),
+                "Premier lancement lancé. Chaque module sera vérifié avant d'être annoncé prêt.",
+            )
 
         return self._call(operation)
 
@@ -416,6 +485,17 @@ class DesktopApi:
 
         return self._call(operation)
 
+    def _download_model(self, target: str) -> dict[str, Any]:
+        outcome = self.models.pull_ollama(target, True)
+        if outcome.get("ok"):
+            self.assistant.audit.record("model_downloaded", target)
+            self.assistant.providers.configure(
+                self.assistant.providers.config.name,
+                target,
+                self.assistant.providers.config.online,
+            )
+        return outcome
+
     @serialized
     def pull_model(self, model: str, confirmation: str = "") -> str:
         def operation() -> dict[str, Any]:
@@ -425,15 +505,12 @@ class DesktopApi:
             granted, error = self._confirm("pull_model", target, confirmation)
             if not granted:
                 return error
-            outcome = self.models.pull_ollama(target, True)
-            if outcome.get("ok"):
-                self.assistant.audit.record("model_downloaded", target)
-                self.assistant.providers.configure(
-                    self.assistant.providers.config.name,
-                    target,
-                    self.assistant.providers.config.online,
-                )
-            return outcome
+            return self._start_task(
+                "pull_model",
+                target,
+                lambda ctx: self._download_model(target),
+                f"Téléchargement de {target} lancé. Le modèle ne sera annoncé prêt qu'après vérification.",
+            )
 
         return self._call(operation)
 

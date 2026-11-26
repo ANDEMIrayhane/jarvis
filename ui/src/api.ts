@@ -63,6 +63,11 @@ function demoResponse(name: string, args: unknown[]): ApiResponse {
       }
     case 'get_events':
       return { ok: true, events: [] }
+    case 'get_tasks':
+      return { ok: true, tasks: [] }
+    case 'cancel_task':
+    case 'wait_task':
+      return { ok: false, code: 'demo_only', message: 'Suivi de tâches désactivé dans l’aperçu.' }
     case 'request_confirmation':
       return { ok: true, token: 'aperçu', action: String(args[0] ?? ''), target: String(args[1] ?? '') }
     case 'get_modules':

@@ -43,7 +43,7 @@ Chaque satellite alterne nodule lumineux et carte en verre fumé. Le bouton `MOD
 ## Vérifications
 
 - `npm run build` (TypeScript strict + Vite) : OK.
-- `pytest` : 93 tests verts. `compileall`, `git diff --check` : OK.
+- `pytest` : 99 tests verts. `compileall`, `git diff --check` : OK.
 - Contrôle navigateur headless (Chromium 145, 1360×860 et 960×640) : aucun erreur console, canvas effectivement peint, aucun satellite hors écran ni chevauchement, repli/déploiement et volet complet fonctionnels.
 - **Reste à valider sur le poste Windows cible** (WebView2) : rendu réel des polices, fluidité 60 FPS, comportement des boutons de fenêtre (le pont n'expose pas encore ces contrôles : un message propre est affiché).
 
@@ -81,6 +81,6 @@ Premier passage de « comblement des écarts » dans l'existant, sans changement
 
 Contrat ajouté : événements `audio:level` et `speech:level` avec un champ `level` (RMS brut). L'UI normalise et lisse cette valeur dans le cycle d'animation, sans provoquer de rendu React à chaque échantillon.
 
-Vérifications : **93 tests verts**, `npm run build`, `compileall`, `git diff --check` OK.
+Vérifications : **99 tests verts**, `npm run build`, `compileall`, `git diff --check` OK.
 
 Écarts restants, non traités faute de décision : globe en Canvas 2D (pas WebGL/Three.js), score de confiance OCR absent du moteur local (`CONFIANCE · —` volontaire), CSS maison au lieu de Tailwind, orbites animées en CSS plutôt qu'avec Framer Motion.

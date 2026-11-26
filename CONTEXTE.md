@@ -24,7 +24,8 @@ La refonte complète est implémentée sur la branche de travail :
 - installation pilotée par l'utilisateur : assistant de premier lancement, manifeste persistant `install-state.json`, désinstallation des paquets exclusifs, badges générés depuis `get_modules()` ;
 - préparation Windows : scripts `.bat` en CRLF, pré-flight WebView2 et `pythonnet`, journal `startup.log` masquant les secrets, check-list de validation dans `docs/VALIDATION_WINDOWS.md` ;
 - sécurité du pont (phase 2) : CSP du build, origines pywebview restreintes et serveur local loopback, `ipaddress` + garde des redirections, jetons de confirmation à usage unique, appels sérialisés, token Telegram absent des journaux ;
-- **93 tests verts**, `compileall` OK, build UI OK.
+- honnêteté fonctionnelle (phase 3) : tâches longues suivies et annulables (`src/jarvis/tasks.py`), succès d'installation annoncé seulement après vérification, erreur fournisseur sans réponse inventée, `/mode en-ligne` normalisé, champs de réglages préservés pendant le polling ;
+- **99 tests verts**, `compileall` OK, build UI OK.
 
 Le contenu de ces travaux est dans `main`. La branche de refonte initiale pointe à un commit antérieur ; `main` a continué d'évoluer ensuite.
 
@@ -78,7 +79,7 @@ Le frontend ne contient aucun endpoint IA et aucune clé. Un test d’architectu
 
 Ces travaux sont dans `main` ; la branche locale historique `ui/refonte-console-2026-11` n'est plus le lieu de travail. Hiérarchie recentrée sur la conversation, qui occupe désormais la colonne large ; état du noyau compact ; textes agrandis et surfaces plus calmes, avec la signature corail conservée. Côté comportement : navigation active selon le panneau ouvert, lien d’évitement, panneaux modaux fermables avec Échap et focalisés à l’ouverture, suivi de la réponse en flux sans forcer le défilement d’une personne remontée dans l’historique. Le pont `pywebview`, le bus d’événements et les règles de sécurité sont inchangés.
 
-Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 93 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire ; elle est suivie case par case dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md). Des captures de l'interface réellement rendue en navigation headless sont conservées dans `docs/today/`.
+Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 99 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire ; elle est suivie case par case dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md). Des captures de l'interface réellement rendue en navigation headless sont conservées dans `docs/today/`.
 
 ### Console tactique — itération 2 (novembre 2026)
 
@@ -86,7 +87,7 @@ Toujours dans `main`. L'interface devient une console « centre de contrôle » 
 
 Spécification, choix de conception et idées d'amélioration priorisées : `docs/UI_TACTIQUE_2026-11.md`.
 
-Vérifications ajoutées : build OK, 93 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet, gestionnaire de modules, assistant de premier lancement) fonctionnelles.
+Vérifications ajoutées : build OK, 99 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet, gestionnaire de modules, assistant de premier lancement) fonctionnelles.
 
 ## 5. Contrat Python ↔ JavaScript
 

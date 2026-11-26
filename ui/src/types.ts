@@ -157,6 +157,18 @@ export type BridgeEvent = {
   level?: number
   ok?: boolean
   mission?: MissionInfo
+  task_id?: string
+}
+
+export type BridgeTask = {
+  id: string
+  kind: string
+  target: string
+  status: 'running' | 'cancelling' | 'done' | 'failed' | 'cancelled'
+  message: string
+  result?: { ok?: boolean; code?: string; message?: string } | null
+  started_at: number
+  finished_at?: number | null
 }
 
 export type ChatMessage = {
