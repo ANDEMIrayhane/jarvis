@@ -18,7 +18,7 @@ import {
 import { callApi, isDemo } from './api'
 import { Conversation } from './components/Conversation'
 import { Globe } from './components/Globe'
-import { FocusSheet, HistorySheet, ModuleSheet, SettingsSheet, ToolsSheet, VisionPip } from './components/Overlays'
+import { FocusSheet, HistorySheet, ModuleSheet, OnboardingSheet, SettingsSheet, ToolsSheet, VisionPip } from './components/Overlays'
 import {
   ModuleBadges,
   MonitoringPanel,
@@ -35,6 +35,8 @@ import type {
   HotkeyInfo,
   MissionInfo,
   ModelInfo,
+  ModuleInfo,
+  ModuleManifest,
   Presence,
   Profile,
   Reply,
@@ -66,6 +68,7 @@ function nowLabel(): string {
 export default function App() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
+  const [manifest, setManifest] = useState<ModuleManifest | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [presence, setPresence] = useState<Presence>('idle')
@@ -77,6 +80,7 @@ export default function App() {
   const [models, setModels] = useState<ModelInfo | null>(null)
   const [hotkey, setHotkey] = useState<HotkeyInfo | null>(null)
   const [modulesOpen, setModulesOpen] = useState(false)
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [visionOpen, setVisionOpen] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -87,6 +91,7 @@ export default function App() {
   const [toast, setToast] = useState('')
   const messageId = useRef(0)
   const levelRef = useRef(0)
+  const onboardingChecked = useRef(false)
   const focusInput = () => document.querySelector<HTMLInputElement>('.composer input')?.focus()
 
   const addMessage = (role: ChatMessage['role'], text: string, level = 'info', action: string | null = null) => {
@@ -103,8 +108,9 @@ export default function App() {
       setPendingAction(data.pending_action ?? null)
       setMission(data.mission ?? null)
     }
-    const modules = await callApi<{ profiles: Profile[] }>('get_modules')
+    const modules = await callApi<ModuleInfo>('get_modules')
     if (modules?.profiles) setProfiles(modules.profiles)
+    if (modules?.manifest) setManifest(modules.manifest)
     if (!full) return
     const [audit, localTools, catalog, shortcut] = await Promise.all([
       callApi<{ entries: AuditEntry[] }>('get_history'),
@@ -183,6 +189,21 @@ export default function App() {
   const install = async (profile: Profile) => {
     const result = await callApi<{ message?: string }>('install_module', profile.key, true)
     setNotice(result?.message ?? `Installation de ${profile.label} terminée.`)
+    setToast(result?.message ?? '')
+    await load(true)
+  }
+
+  const uninstall = async (profile: Profile) => {
+    const result = await callApi<{ message?: string }>('uninstall_module', profile.key, true)
+    setNotice(result?.message ?? `Retrait de ${profile.label} terminé.`)
+    setToast(result?.message ?? '')
+    await load(true)
+  }
+
+  const finishOnboarding = async (keys: string[]) => {
+    const result = await callApi<{ message?: string; ok?: boolean }>('complete_onboarding', keys, true)
+    setOnboardingOpen(false)
+    if (result?.message) setToast(result.message)
     await load(true)
   }
 
@@ -271,6 +292,17 @@ export default function App() {
     const timer = window.setTimeout(() => setToast(''), 4500)
     return () => window.clearTimeout(timer)
   }, [toast])
+
+  // Une seule ouverture automatique par session : un refus explicite ne
+  // doit pas faire rejaillir l'assistant à chaque rafraîchissement du bus.
+  useEffect(() => {
+    if (onboardingChecked.current || !manifest) return
+    onboardingChecked.current = true
+    if (!isDemo && manifest.onboarding_done === false) {
+      setOnboardingOpen(true)
+      setModulesOpen(false)
+    }
+  }, [manifest])
 
   const clock = (() => {
     const value = dashboard?.clock
@@ -511,7 +543,22 @@ export default function App() {
       >
         <div className="focus-conversation">{renderConversation(false)}</div>
       </FocusSheet>
-      <ModuleSheet open={modulesOpen} onClose={() => setModulesOpen(false)} profiles={profiles} notice={notice} onInstall={(profile) => void install(profile)} />
+      <ModuleSheet
+        open={modulesOpen}
+        onClose={() => setModulesOpen(false)}
+        profiles={profiles}
+        manifest={manifest}
+        notice={notice}
+        onInstall={(profile) => void install(profile)}
+        onUninstall={(profile) => void uninstall(profile)}
+        onReplayOnboarding={() => { setModulesOpen(false); setOnboardingOpen(true) }}
+      />
+      <OnboardingSheet
+        open={onboardingOpen}
+        onClose={() => setOnboardingOpen(false)}
+        profiles={profiles}
+        onFinish={(keys) => void finishOnboarding(keys)}
+      />
       <HistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} entries={history} />
       <ToolsSheet
         open={toolsOpen}

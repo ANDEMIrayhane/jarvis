@@ -175,31 +175,28 @@ export function ProviderPanel({
   )
 }
 
-const BADGES: { key: string; label: string }[] = [
-  { key: 'core', label: 'CORE' },
-  { key: 'audio', label: 'AUDIO' },
-  { key: 'tts', label: 'TTS' },
-  { key: 'vision', label: 'VISION OCR' },
-  { key: 'automation', label: 'AUTOMATISME' },
-]
-
+/** Badges générés depuis le pont : ajouter un profil dans `PROFILES` suffit
+ *  à le faire apparaître ici, sans toucher à cette interface. */
 export function ModuleBadges({ profiles, onMissing }: { profiles: Profile[]; onMissing: (label: string) => void }) {
+  if (profiles.length === 0) return <p className="empty-note">Lecture des modules…</p>
   return (
     <div className="module-badges">
-      {BADGES.map((badge) => {
-        const profile = profiles.find((item) => item.key === badge.key)
-        const ready = profile?.available ?? false
-        const label = !profile ? 'À VÉRIFIER' : ready ? 'OK' : badge.key === 'automation' ? 'CONFIRMATION REQUISE' : 'ABSENT'
+      {profiles.map((profile) => {
+        const ready = profile.available
+        const status = ready
+          ? profile.required ? 'ESSENTIEL' : 'OK'
+          : profile.missing_commands.length > 0 ? 'OUTIL EXTERNE' : 'ABSENT'
+        const missing = [...profile.missing_python, ...profile.missing_commands].join(', ')
         return (
           <button
             type="button"
-            key={badge.key}
+            key={profile.key}
             className={`module-badge ${ready ? 'ready' : 'missing'}`}
-            onClick={() => onMissing(badge.label)}
-            title={ready ? `${badge.label} : prêt` : `${badge.label} : ouvrir le gestionnaire de modules`}
+            onClick={() => onMissing(profile.label)}
+            title={ready ? `${profile.label} : prêt` : `${profile.label} : ${missing || 'à vérifier'}`}
           >
-            <span>{badge.label}</span>
-            <b>{label}</b>
+            <span>{profile.label}</span>
+            <b>{status}</b>
           </button>
         )
       })}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Check, Clock3, Download, History, KeyRound, Mic2, Search, Settings2, ShieldCheck, X } from 'lucide-react'
-import type { AuditEntry, HotkeyInfo, ModelInfo, Profile, ProviderInfo, ToolsInfo, VisionInfo } from '../types'
+import { Check, Clock3, Download, History, KeyRound, Mic2, RotateCcw, Search, Settings2, ShieldCheck, Trash2, X } from 'lucide-react'
+import type { AuditEntry, HotkeyInfo, ModelInfo, ModuleManifest, Profile, ProviderInfo, ToolsInfo, VisionInfo } from '../types'
 
 /** Un panneau modal se ferme avec Échap et reçoit le focus à l'ouverture.
  *  Le rappel de fermeture est gardé dans une ref : sinon, chaque rendu du
@@ -56,16 +56,26 @@ export function FocusSheet({
   )
 }
 
+function shortDate(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('fr-FR')
+}
+
 type ModulesProps = {
   open: boolean
   onClose: () => void
   profiles: Profile[]
+  manifest: ModuleManifest | null
   notice: string
   onInstall: (profile: Profile) => void
+  onUninstall: (profile: Profile) => void
+  onReplayOnboarding: () => void
 }
 
-export function ModuleSheet({ open, onClose, profiles, notice, onInstall }: ModulesProps) {
-  const [confirming, setConfirming] = useState<string | null>(null)
+export function ModuleSheet({
+  open, onClose, profiles, manifest, notice, onInstall, onUninstall, onReplayOnboarding,
+}: ModulesProps) {
+  const [confirming, setConfirming] = useState<{ key: string; action: 'install' | 'uninstall' } | null>(null)
   const sheetRef = useSheet(open, onClose)
   if (!open) return null
   return (
@@ -75,36 +85,168 @@ export function ModuleSheet({ open, onClose, profiles, notice, onInstall }: Modu
           <div>
             <span className="eyebrow">JARVIS / MODULE CONTROL</span>
             <h2>Gestionnaire de modules</h2>
-            <p>Rien n'est installé automatiquement. Chaque ajout est confirmé.</p>
+            <p>Rien n'est installé automatiquement. Chaque ajout et chaque retrait est confirmé.</p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
         </header>
         {notice && <div className="notice">{notice}</div>}
+        <button type="button" className="sat-button" onClick={onReplayOnboarding}>
+          <RotateCcw size={13} /> Rejouer l'assistant de premier lancement
+        </button>
         <div className="module-list">
-          {profiles.map((profile) => (
-            <div className={`module-row ${profile.available ? 'ready' : ''}`} key={profile.key}>
-              <span className="module-state">{profile.available ? <Check size={15} /> : '!'}</span>
-              <div className="module-info">
-                <strong>{profile.label}</strong>
-                <span>{profile.description}</span>
-                {!profile.available && (
-                  <small>Manquant : {[...profile.missing_python, ...profile.missing_commands].join(', ') || 'à vérifier'}</small>
+          {profiles.map((profile) => {
+            const last = manifest?.records?.[profile.key]?.[0]
+            const pending = confirming?.key === profile.key
+            return (
+              <div className={`module-row ${profile.available ? 'ready' : ''}`} key={profile.key}>
+                <span className="module-state">{profile.available ? <Check size={15} /> : '!'}</span>
+                <div className="module-info">
+                  <strong>{profile.label}</strong>
+                  <span>{profile.description}</span>
+                  {!profile.available && (
+                    <small>Manquant : {[...profile.missing_python, ...profile.missing_commands].join(', ') || 'à vérifier'}</small>
+                  )}
+                  {last && (
+                    <small className="module-history">
+                      Dernière action : {last.operation} · {last.status === 'ok' ? 'OK' : 'échec'} · {shortDate(last.at)}
+                    </small>
+                  )}
+                </div>
+                {pending ? (
+                  <div className="confirm-inline">
+                    <button
+                      className={`tiny ${confirming?.action === 'install' ? 'primary' : 'danger'}`}
+                      onClick={() => {
+                        const action = confirming?.action
+                        setConfirming(null)
+                        if (action === 'install') onInstall(profile)
+                        else onUninstall(profile)
+                      }}
+                    >
+                      Confirmer
+                    </button>
+                    <button className="tiny" onClick={() => setConfirming(null)}>Retour</button>
+                  </div>
+                ) : profile.required ? (
+                  <span className="module-ready">ESSENTIEL</span>
+                ) : profile.available ? (
+                  <div className="module-actions">
+                    <span className="module-ready">PRÊT</span>
+                    <button
+                      type="button"
+                      className="tiny"
+                      onClick={() => setConfirming({ key: profile.key, action: 'uninstall' })}
+                      title={`Retirer ${profile.label}`}
+                    >
+                      <Trash2 size={12} /> Retirer
+                    </button>
+                  </div>
+                ) : (
+                  <button className="tiny" onClick={() => setConfirming({ key: profile.key, action: 'install' })}>Installer</button>
                 )}
               </div>
-              {profile.available ? (
-                <span className="module-ready">PRÊT</span>
-              ) : confirming === profile.key ? (
-                <div className="confirm-inline">
-                  <button className="tiny primary" onClick={() => { setConfirming(null); onInstall(profile) }}>Confirmer</button>
-                  <button className="tiny" onClick={() => setConfirming(null)}>Retour</button>
-                </div>
-              ) : (
-                <button className="tiny" onClick={() => setConfirming(profile.key)}>Installer</button>
-              )}
-            </div>
-          ))}
+            )
+          })}
         </div>
-        <footer className="sheet-foot"><ShieldCheck size={14} /> L'installation utilise l'interpréteur courant et vérifie les imports après coup.</footer>
+        <footer className="sheet-foot">
+          <ShieldCheck size={14} />
+          <span>
+            Suivi local : {manifest ? `${Object.keys(manifest.records).length} profil(s) journalisé(s)` : 'chargement…'}.
+            Les programmes externes ne sont pas désinstallés.
+          </span>
+        </footer>
+      </div>
+    </div>
+  )
+}
+
+type OnboardingProps = {
+  open: boolean
+  onClose: () => void
+  profiles: Profile[]
+  onFinish: (keys: string[]) => void
+}
+
+/** Premier lancement : l'utilisateur coche ses usages, puis confirme une seule
+ *  fois. Les profils essentiels sont inclus sans être proposés au retrait. */
+export function OnboardingSheet({ open, onClose, profiles, onFinish }: OnboardingProps) {
+  const [selected, setSelected] = useState<string[]>([])
+  const [confirming, setConfirming] = useState(false)
+  const sheetRef = useSheet(open, onClose)
+  useEffect(() => {
+    if (open) {
+      setSelected([])
+      setConfirming(false)
+    }
+  }, [open])
+  if (!open) return null
+
+  const essentials = profiles.filter((profile) => profile.required)
+  const options = profiles.filter((profile) => !profile.required)
+  const toggle = (key: string) =>
+    setSelected((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]))
+
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label="Assistant de premier lancement" onMouseDown={onClose}>
+      <div ref={sheetRef} tabIndex={-1} className="sheet wide" onMouseDown={(event) => event.stopPropagation()}>
+        <header className="sheet-head">
+          <div>
+            <span className="eyebrow">JARVIS / PREMIER LANCEMENT</span>
+            <h2>Quelles fonctions veux-tu utiliser ?</h2>
+            <p>
+              Choisis ce dont tu as besoin. Les fonctions essentielles sont toujours incluses.
+              Rien n'est installé avant ta confirmation.
+            </p>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+        </header>
+        <div className="onboarding-essential">
+          <span>TOUJOURS INCLUS</span>
+          {essentials.length > 0
+            ? essentials.map((profile) => <span key={profile.key}>{profile.label}</span>)
+            : <span>Core · Desktop</span>}
+        </div>
+        <div className="onboarding-list">
+          {options.length === 0 ? (
+            <p className="empty-note">Lecture des modules en cours…</p>
+          ) : (
+            options.map((profile) => {
+              const checked = selected.includes(profile.key)
+              return (
+                <label key={profile.key} className={`onboarding-row ${checked ? 'checked' : ''}`}>
+                  <input type="checkbox" checked={checked} onChange={() => toggle(profile.key)} />
+                  <span className="onboarding-info">
+                    <strong>{profile.label}</strong>
+                    <small>{profile.description}</small>
+                    {profile.missing_commands.length > 0 && (
+                      <small className="external-note">
+                        Nécessite aussi « {profile.missing_commands.join(', ')} » installé séparément.
+                      </small>
+                    )}
+                    {profile.available && <small className="external-note">Déjà prêt sur cet ordinateur.</small>}
+                  </span>
+                </label>
+              )
+            })
+          )}
+        </div>
+        <footer className="sheet-foot onboarding-foot">
+          <ShieldCheck size={14} />
+          <span>{selected.length} fonction(s) choisie(s) en plus des fonctions essentielles.</span>
+          <span className="onboarding-actions">
+            <button type="button" className="tiny" onClick={onClose}>Passer</button>
+            {confirming ? (
+              <>
+                <button type="button" className="tiny primary" onClick={() => { setConfirming(false); onFinish(selected) }}>
+                  Confirmer l'installation
+                </button>
+                <button type="button" className="tiny" onClick={() => setConfirming(false)}>Retour</button>
+              </>
+            ) : (
+              <button type="button" className="tiny primary" onClick={() => setConfirming(true)}>Installer la sélection</button>
+            )}
+          </span>
+        </footer>
       </div>
     </div>
   )

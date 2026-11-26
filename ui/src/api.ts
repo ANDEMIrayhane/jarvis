@@ -1,4 +1,4 @@
-import type { ApiResponse } from './types'
+import type { ApiResponse, ModuleManifest } from './types'
 
 type PywebviewApi = Record<string, (...args: unknown[]) => Promise<string>>
 
@@ -20,8 +20,8 @@ const demoState = {
   mission: { id: null, state: 'idle', steps: [], index: 0, text: '' } as Record<string, unknown>,
   hotkey: false,
   profiles: [
-    { key: 'core', label: 'Core', description: 'Fonctions essentielles', available: true, state: 'ready', missing_python: [], missing_commands: [] },
-    { key: 'desktop', label: 'Desktop', description: 'Fenêtre native et pont local', available: true, state: 'ready', missing_python: [], missing_commands: [] },
+    { key: 'core', label: 'Core', description: 'Fonctions essentielles', required: true, available: true, state: 'ready', missing_python: [], missing_commands: [] },
+    { key: 'desktop', label: 'Desktop', description: 'Fenêtre native et pont local', required: true, available: true, state: 'ready', missing_python: [], missing_commands: [] },
     { key: 'audio', label: 'Audio', description: 'Microphone et transcription locale', available: false, state: 'missing', missing_python: ['sounddevice', 'faster_whisper'], missing_commands: [] },
     { key: 'tts', label: 'Voix', description: 'Synthèse Piper', available: false, state: 'missing', missing_python: ['piper'], missing_commands: [] },
     { key: 'vision', label: 'Vision', description: 'OCR local opt-in', available: false, state: 'missing', missing_python: ['mss', 'pytesseract'], missing_commands: ['tesseract'] },
@@ -31,6 +31,16 @@ const demoState = {
     { key: 'automation', label: 'Automatisation', description: 'Souris et clavier contrôlés', available: false, state: 'missing', missing_python: ['pyautogui'], missing_commands: [] },
     { key: 'hotkey', label: 'Raccourci', description: 'Ctrl+Alt+J pour appeler Jarvis', available: false, state: 'missing', missing_python: ['keyboard'], missing_commands: [] },
   ],
+  // L'aperçu n'est pas un premier lancement : sinon l'assistant masquerait
+  // la console dès l'ouverture. Il reste rejouable depuis le gestionnaire.
+  manifest: {
+    version: 1,
+    onboarding_done: true,
+    selected: ['core', 'desktop', 'monitoring', 'online_ai'],
+    records: {},
+    updated_at: null,
+    path: 'aperçu',
+  } satisfies ModuleManifest,
 }
 
 function demoResponse(name: string, args: unknown[]): ApiResponse {
@@ -54,7 +64,7 @@ function demoResponse(name: string, args: unknown[]): ApiResponse {
     case 'get_events':
       return { ok: true, events: [] }
     case 'get_modules':
-      return { profiles: demoState.profiles, python: 'aperçu', last_install: null }
+      return { ok: true, profiles: demoState.profiles, python: 'aperçu', last_install: null, manifest: demoState.manifest }
     case 'get_actions':
       return { ok: true, actions: { open_calculator: 'Ouvrir la calculatrice', open_notepad: 'Ouvrir le bloc-notes', open_browser: 'Ouvrir le navigateur', lock_workstation: 'Verrouiller Windows', shutdown: 'Éteindre Windows', cancel_shutdown: "Annuler l'arrêt" } }
     case 'get_installed_apps':
@@ -104,6 +114,10 @@ function demoResponse(name: string, args: unknown[]): ApiResponse {
       return { ok: true }
     case 'install_module':
       return { ok: false, code: 'demo_only', message: 'Installation désactivée dans l’aperçu.' }
+    case 'uninstall_module':
+      return { ok: false, code: 'demo_only', message: 'Désinstallation désactivée dans l’aperçu.' }
+    case 'complete_onboarding':
+      return { ok: false, code: 'demo_only', message: 'Assistant de premier lancement : connecte le pont Python pour installer.' }
     case 'get_history':
       return { ok: true, entries: demoState.history, count: demoState.history.length }
     case 'get_models':

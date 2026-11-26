@@ -1,18 +1,39 @@
 """Gestionnaire de profils : détection, installation confirmée, vérification.
 
 Aucune installation n'est automatique. L'utilisateur ouvre le gestionnaire,
-voit ce qui manque et confirme explicitement chaque profil.
+voit ce qui manque et confirme explicitement chaque profil. Le manifeste local
+ne conserve que des choix et des dates : jamais de secret ni d'échantillon.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 import importlib.util
+import json
+import os
+from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+import tomllib
+from threading import Lock
 from typing import Any
+
+from .events import EventBus
+
+_MANIFEST_VERSION = 1
+_PACKAGE_CUT = re.compile(r"[<>=!~\[]")
+
+
+def _package_name(requirement: str) -> str:
+    """Nom de distribution exact, tel que pip peut le désinstaller."""
+    return _PACKAGE_CUT.split(requirement, 1)[0].strip().casefold()
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True)
@@ -23,11 +44,12 @@ class ModuleProfile:
     extra: str
     python_modules: tuple[str, ...] = ()
     commands: tuple[str, ...] = ()
+    required: bool = False
 
 
 PROFILES: tuple[ModuleProfile, ...] = (
-    ModuleProfile("core", "Core", "Fonctions essentielles de Jarvis", "", ("tzdata",)),
-    ModuleProfile("desktop", "Desktop", "Fenêtre native et pont local", "desktop", ("webview",)),
+    ModuleProfile("core", "Core", "Fonctions essentielles de Jarvis", "", ("tzdata",), required=True),
+    ModuleProfile("desktop", "Desktop", "Fenêtre native et pont local", "desktop", ("webview",), required=True),
     ModuleProfile("audio", "Audio", "Microphone et transcription Whisper", "audio", ("sounddevice", "soundfile", "faster_whisper")),
     ModuleProfile("tts", "Voix", "Synthèse vocale Piper", "tts", ("piper",)),
     ModuleProfile("vision", "Vision", "OCR local de l'écran (opt-in)", "vision", ("mss", "PIL", "pytesseract"), ("tesseract",)),
@@ -39,10 +61,109 @@ PROFILES: tuple[ModuleProfile, ...] = (
 )
 
 
+class InstallManifest:
+    """Choix et historique local des modules, écrit de façon atomique.
+
+    Un fichier illisible ou d'une version inconnue est ignoré : on repart d'un
+    manifeste vierge plutôt que d'inventer un état d'installation.
+    """
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self._lock = Lock()
+        self._data: dict[str, Any] = self._blank()
+        self._load()
+
+    @staticmethod
+    def _blank() -> dict[str, Any]:
+        return {
+            "version": _MANIFEST_VERSION,
+            "onboarding_done": False,
+            "selected": [],
+            "records": {},
+            "updated_at": None,
+        }
+
+    def _load(self) -> None:
+        try:
+            loaded = json.loads(self.path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            return
+        if not isinstance(loaded, dict) or loaded.get("version") != _MANIFEST_VERSION:
+            return
+        selected = loaded.get("selected")
+        records = loaded.get("records")
+        updated = loaded.get("updated_at")
+        self._data = {
+            "version": _MANIFEST_VERSION,
+            "onboarding_done": bool(loaded.get("onboarding_done", False)),
+            "selected": [key for key in selected if isinstance(key, str)] if isinstance(selected, list) else [],
+            "records": {
+                key: [entry for entry in value if isinstance(entry, dict)][-20:]
+                for key, value in records.items()
+                if isinstance(key, str) and isinstance(value, list)
+            }
+            if isinstance(records, dict)
+            else {},
+            "updated_at": updated if isinstance(updated, str) else None,
+        }
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(self.path)
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            copy = json.loads(json.dumps(self._data, ensure_ascii=False))
+        copy["path"] = str(self.path)
+        return copy
+
+    def mark_onboarding(self, keys: list[str]) -> None:
+        with self._lock:
+            self._data["onboarding_done"] = True
+            self._data["selected"] = list(keys)
+            self._data["updated_at"] = _now()
+            self._save()
+
+    def record(self, key: str, operation: str, outcome: dict[str, Any]) -> None:
+        """Consigne une tentative réelle, réussie ou non, sans tracer de secret."""
+        with self._lock:
+            entry = {
+                "operation": operation,
+                "status": "ok" if outcome.get("ok") else "failed",
+                "code": str(outcome.get("code", "")),
+                "message": str(outcome.get("message", ""))[:200],
+                "at": _now(),
+            }
+            self._data["records"].setdefault(key, []).append(entry)
+            self._data["records"][key] = self._data["records"][key][-20:]
+            self._data["updated_at"] = entry["at"]
+            self._save()
+
+
 class ModuleManager:
-    def __init__(self, project_root: str | Path | None = None) -> None:
-        self.project_root = Path(project_root or Path(__file__).resolve().parents[2])
+    def __init__(
+        self,
+        project_root: str | Path | None = None,
+        state_file: str | Path | None = None,
+        bus: EventBus | None = None,
+    ) -> None:
+        explicit_root = project_root is not None
+        self.project_root = Path(project_root) if explicit_root else Path(__file__).resolve().parents[2]
+        default_state = (
+            self.project_root / "install-state.json"
+            if explicit_root
+            else Path(os.getenv("APPDATA", str(Path.home()))) / "Jarvis" / "install-state.json"
+        )
+        self.bus = bus
+        self.manifest = InstallManifest(state_file or default_state)
         self._last_install: dict[str, Any] | None = None
+
+    def _emit(self, kind: str, **payload: Any) -> None:
+        if self.bus:
+            self.bus.emit(kind, **payload)
 
     @staticmethod
     def _python_available(name: str) -> bool:
@@ -64,6 +185,7 @@ class ModuleManager:
             "label": profile.label,
             "description": profile.description,
             "extra": profile.extra,
+            "required": profile.required,
             "available": available,
             "state": "ready" if available else "missing",
             "missing_python": missing_python,
@@ -72,9 +194,11 @@ class ModuleManager:
 
     def list_profiles(self) -> dict[str, Any]:
         return {
+            "ok": True,
             "profiles": [self.status(profile) for profile in PROFILES],
             "python": sys.executable,
             "last_install": self._last_install,
+            "manifest": self.manifest.snapshot(),
         }
 
     def _find(self, key: str) -> ModuleProfile:
@@ -82,6 +206,18 @@ class ModuleManager:
             if profile.key == key:
                 return profile
         raise ValueError("Profil de module inconnu")
+
+    @staticmethod
+    def _parse_keys(selection: Any) -> list[str]:
+        if isinstance(selection, str):
+            try:
+                selection = json.loads(selection)
+            except json.JSONDecodeError:
+                selection = [item.strip() for item in selection.split(",") if item.strip()]
+        if not isinstance(selection, (list, tuple)):
+            raise ValueError("Sélection de modules invalide")
+        keys = [str(item).strip() for item in selection if str(item).strip()]
+        return list(dict.fromkeys(keys))
 
     def verify(self, key: str) -> dict[str, Any]:
         return self.status(self._find(key))
@@ -106,6 +242,7 @@ class ModuleManager:
         else:
             requirement = f".[{profile.extra}]" if profile.extra else "."
             command = [sys.executable, "-m", "pip", "install", "-e", requirement]
+            self._emit("module:progress", value=key, message=f"Installation de {profile.label}…")
             try:
                 completed = subprocess.run(
                     command,
@@ -123,6 +260,9 @@ class ModuleManager:
                     "command": requirement,
                 }
             else:
+                # pip vient d'écrire dans l'environnement : sans cela,
+                # find_spec peut encore répondre « absent » dans ce processus.
+                importlib.invalidate_caches()
                 verification = self.status(profile)
                 if completed.returncode == 0 and verification["available"]:
                     result = {
@@ -139,5 +279,134 @@ class ModuleManager:
                         "message": f"Installation impossible : {detail[:200]}",
                         "verification": verification,
                     }
+            self.manifest.record(key, "install", result)
+            self._emit(
+                "module:installed" if result["ok"] else "module:failed",
+                value=key,
+                message=result["message"],
+            )
         self._last_install = result
+        return result
+
+    def _extra_packages(self, extra: str) -> set[str]:
+        if not extra:
+            return set()
+        try:
+            data = tomllib.loads((self.project_root / "pyproject.toml").read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError):
+            return set()
+        extras = data.get("project", {}).get("optional-dependencies", {})
+        return {_package_name(item) for item in extras.get(extra, [])}
+
+    def _exclusive_packages(self, profile: ModuleProfile) -> set[str]:
+        """Paquets appartenant uniquement à ce profil, jamais partagés."""
+        mine = self._extra_packages(profile.extra)
+        if not mine:
+            return set()
+        shared: set[str] = set()
+        for other in PROFILES:
+            if other.key != profile.key:
+                shared |= self._extra_packages(other.extra)
+        return mine - shared
+
+    def uninstall(self, key: str, confirmed: bool = False) -> dict[str, Any]:
+        profile = self._find(key)
+        if profile.required:
+            return {
+                "ok": False,
+                "code": "required_module",
+                "message": f"{profile.label} est nécessaire au fonctionnement de Jarvis.",
+            }
+        if not confirmed:
+            return {
+                "ok": False,
+                "code": "confirmation_required",
+                "message": f"Confirme la désinstallation du module {profile.label}.",
+            }
+        packages = sorted(self._exclusive_packages(profile))
+        if not packages:
+            return {
+                "ok": False,
+                "code": "nothing_to_uninstall",
+                "message": "Aucun paquet n'appartient uniquement à ce profil.",
+            }
+        command = [sys.executable, "-m", "pip", "uninstall", "-y", *packages]
+        self._emit("module:progress", value=key, message=f"Désinstallation de {profile.label}…")
+        try:
+            completed = subprocess.run(
+                command,
+                cwd=self.project_root,
+                capture_output=True,
+                text=True,
+                timeout=300,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            result = {
+                "ok": False,
+                "code": "uninstall_timeout",
+                "message": "La désinstallation a dépassé 5 minutes.",
+                "command": " ".join(packages),
+            }
+        else:
+            importlib.invalidate_caches()
+            verification = self.status(profile)
+            note = ""
+            if profile.commands:
+                note = " Les programmes externes ne sont pas désinstallés."
+            result = {
+                "ok": completed.returncode == 0,
+                "code": "uninstalled" if completed.returncode == 0 else "uninstall_failed",
+                "message": (
+                    f"Module {profile.label} désinstallé et vérifié.{note}"
+                    if completed.returncode == 0
+                    else "Désinstallation impossible. Consulte le journal local."
+                ),
+                "packages": packages,
+                "verification": verification,
+            }
+        self.manifest.record(key, "uninstall", result)
+        self._emit(
+            "module:uninstalled" if result["ok"] else "module:failed",
+            value=key,
+            message=result["message"],
+        )
+        return result
+
+    def complete_onboarding(self, selection: Any, confirmed: bool = False) -> dict[str, Any]:
+        """Premier lancement : mémorise les choix puis installe les profils cochés.
+
+        Le bouton de confirmation de l'interface vaut accord explicite pour la
+        sélection entière. Chaque profil est ensuite vérifié pour son propre
+        compte, et son résultat est consigné dans le manifeste.
+        """
+        chosen = self._parse_keys(selection)
+        for key in chosen:
+            self._find(key)  # refuser toute la sélection si un profil est inconnu
+        required = [profile.key for profile in PROFILES if profile.required]
+        keys = list(dict.fromkeys(required + chosen))
+        if not confirmed:
+            return {
+                "ok": False,
+                "code": "confirmation_required",
+                "message": "Confirme la sélection pour procéder à l'installation.",
+                "selected": keys,
+            }
+        self.manifest.mark_onboarding(keys)
+        self._emit("module:onboarding", value="started", text=", ".join(keys))
+        results: list[dict[str, Any]] = []
+        for key in keys:
+            outcome = self.install(key, True)
+            results.append({"key": key, "ok": outcome["ok"], "code": outcome["code"]})
+            self._emit("module:progress", value=key, message=outcome["message"])
+        ready = sum(1 for item in results if item["ok"])
+        result = {
+            "ok": True,
+            "code": "onboarding_done",
+            "message": f"Premier lancement terminé : {ready}/{len(results)} profils prêts. Les autres sont listés dans le gestionnaire.",
+            "selected": keys,
+            "results": results,
+            "manifest": self.manifest.snapshot(),
+        }
+        self._emit("module:onboarding", value="done", message=result["message"])
         return result

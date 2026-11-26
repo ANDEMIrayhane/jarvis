@@ -62,7 +62,7 @@ Les versions du frontend sont **épinglées** dans `ui/package.json`; `ui/packag
 - `models.py`, `net.py` : catalogue Ollama/Piper, téléchargement confirmé, garde-fou des adresses locales.
 - `hotkey.py` : raccourci global optionnel `Ctrl+Alt+J`, simple événement local.
 - `monitor.py`, `vision.py`, `apps.py` : télémétrie locale, OCR opt-in, inventaire sans lancement.
-- `module_manager.py` : 10 profils détectés, installation confirmée puis revérifiée.
+- `module_manager.py` : 10 profils détectés, installation confirmée puis revérifiée, désinstallation des paquets propres à un profil, assistant de premier lancement et manifeste local `install-state.json` (choix et dates, jamais de secret).
 - `telegram_bot.py` : surface optionnelle avec allowlist d’identifiants.
 
 ### Frontend (`ui/`)
@@ -73,7 +73,7 @@ Les versions du frontend sont **épinglées** dans `ui/package.json`; `ui/packag
 - `src/components/Globe.tsx` : globe de 360 losanges en Canvas 2D, animé par les cinq états et par le niveau audio réel (`audio:level`, `speech:level`).
 - `src/components/Satellites.tsx` : cinq panneaux orbitaux repliables au clic ou au survol.
 - `src/components/SystemBar.tsx` : CPU / mémoire / disque et actions locales.
-- `src/components/Overlays.tsx` : modules, réglages et modèles, outils, historique, PIP OCR.
+- `src/components/Overlays.tsx` : assistant de premier lancement, gestionnaire de modules (installation et retrait confirmés, historique local), réglages et modèles, outils, historique, PIP OCR.
 - `src/api.ts` : adaptateur pywebview avec mode `APERÇU` quand le pont est absent.
 - `src/styles.css` : design system sombre, une seule signature corail, responsive 1360×860 → 960×640.
 - `vite.config.ts` : build vers `../src/jarvis/web`, `base: './'`.
@@ -91,6 +91,8 @@ Aucune ligne de commande à connaître :
 Le script vérifie les deux programmes, crée l’environnement, installe les composants, prépare l’interface, lance les tests puis ouvre Jarvis. Si Python ou Node.js manque, il ouvre tout seul la page de téléchargement et vous explique la marche à suivre.
 
 Au quotidien, il suffit de **double-cliquer sur `DEMARRER.bat`**. Le guide illustré est dans [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+
+Au **premier lancement**, l'assistant intégré demande quelles fonctions installer (micro, voix, OCR, IA locale, etc.) et mémorise le choix dans `install-state.json` (dans `%APPDATA%\Jarvis`). Les fonctions essentielles sont toujours incluses, et aucun paquet n'est installé sans la confirmation finale. Ce choix est rejouable depuis le gestionnaire de modules.
 
 ### Ce que fait `INSTALLER.bat`
 
@@ -185,7 +187,7 @@ cd ..
 .\.venv\Scripts\python.exe -m compileall -q src
 ```
 
-État au 26 novembre 2026 : **58 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les vues historiques sont dans `docs/images/` ; les captures de l’interface rendue le 26 novembre sont dans [`docs/today/`](docs/today/README.md).
+État au 26 novembre 2026 : **63 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les vues historiques sont dans `docs/images/` ; les captures de l’interface rendue le 26 novembre, dont l'assistant de premier lancement, sont dans [`docs/today/`](docs/today/README.md).
 
 La CI GitHub Actions exécute exactement ces étapes sur `main`, les branches `refonte/**` et les pull requests.
 

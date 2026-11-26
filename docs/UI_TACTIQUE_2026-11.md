@@ -43,7 +43,7 @@ Chaque satellite alterne nodule lumineux et carte en verre fumé. Le bouton `MOD
 ## Vérifications
 
 - `npm run build` (TypeScript strict + Vite) : OK.
-- `pytest` : 58 tests verts. `compileall`, `git diff --check` : OK.
+- `pytest` : 63 tests verts. `compileall`, `git diff --check` : OK.
 - Contrôle navigateur headless (Chromium 145, 1360×860 et 960×640) : aucun erreur console, canvas effectivement peint, aucun satellite hors écran ni chevauchement, repli/déploiement et volet complet fonctionnels.
 - **Reste à valider sur le poste Windows cible** (WebView2) : rendu réel des polices, fluidité 60 FPS, comportement des boutons de fenêtre (le pont n'expose pas encore ces contrôles : un message propre est affiché).
 

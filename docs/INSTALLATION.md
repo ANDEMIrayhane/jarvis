@@ -49,7 +49,7 @@ Vous écrivez une demande dans la barre en bas. Si Jarvis propose une action du 
 
 ![Dialogue avec confirmation](images/02-conversation.png)
 
-Le bouton **MODULES** montre ce qui est prêt et ce qui manque. Rien ne s’installe sans que vous le demandiez, puis vous devez confirmer une deuxième fois.
+Le bouton **MODULES** montre ce qui est prêt et ce qui manque. Rien ne s’installe sans que vous le demandiez, puis vous devez confirmer une deuxième fois. Un module installé peut aussi être **retiré** depuis cette liste, après confirmation. Les fonctions essentielles (Core et Desktop) ne peuvent pas être retirées.
 
 ![Gestionnaire de modules](images/03-modules.png)
 
@@ -65,7 +65,15 @@ Jarvis s’adapte aussi aux petites fenêtres.
 
 ![Fenêtre réduite](images/06-petite-fenetre.png)
 
-## 5. Problèmes fréquents
+## 5. Le premier lancement
+
+La première fois que Jarvis s’ouvre, un assistant demande quelles fonctions vous voulez utiliser : micro, voix, OCR, IA locale, etc. Cochez vos choix puis appuyez sur **Installer la sélection**, et confirmez une dernière fois. Les fonctions essentielles sont incluses automatiquement.
+
+Votre choix est conservé dans un petit fichier `install-state.json` situé dans le dossier `Jarvis` de vos documents Windows (`%APPDATA%`). Vous n’avez rien à en faire : il sert seulement à ne pas reposer la question à chaque démarrage. Si vous changez d’avis, rouvrez **MODULES** puis **Rejouer l'assistant de premier lancement**.
+
+Certaines fonctions ont besoin d’un programme supplémentaire (Tesseract pour l’OCR, Ollama pour l’IA locale). L’assistant vous le signale, mais il ne l’installe pas à votre place.
+
+## 6. Problèmes fréquents
 
 | Message ou situation | Solution simple |
 |---|---|
@@ -77,13 +85,13 @@ Jarvis s’adapte aussi aux petites fenêtres.
 | Pas de voix | Ouvrez **MODULES**, cherchez **Voix**, puis installez le profil et choisissez un modèle Piper local |
 | Vision OCR indisponible | Installez Tesseract avec le français et redémarrez Jarvis |
 
-## 6. Pour aller plus loin
+## 7. Pour aller plus loin
 
 Une fois Jarvis ouvert, tapez `/help` pour voir les commandes. Le catalogue complet est dans [COMMANDS.md](COMMANDS.md) et les règles de sécurité dans [SECURITY.md](SECURITY.md).
 
 La méthode manuelle pour les personnes à l’aise en ligne de commande reste documentée dans le [README](../README.md), section 4.
 
-## 7. Ce que Jarvis sait faire en plus
+## 8. Ce que Jarvis sait faire en plus
 
 - **Outils** : notes, tâches, rappels et agenda restent sur votre ordinateur. Vous pouvez aussi chercher un mot dans un dossier sans modifier les fichiers.
 - **Historique** : vous voyez ce que Jarvis a proposé, ce que vous avez confirmé ou annulé, et le résultat. Aucune clé n'y est écrite.

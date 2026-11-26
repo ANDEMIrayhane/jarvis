@@ -37,7 +37,7 @@ class DesktopApi:
         self.microphone = Microphone(bus=self.bus)
         self.microphone.vad = self.assistant.memory.get_preference("vad", "on") != "off"
         self.apps = InstalledApps()
-        self.modules = ModuleManager()
+        self.modules = ModuleManager(bus=self.bus)
         self.hotkey = HotkeyManager(bus=self.bus)
         self.barge_in = BargeInMonitor(bus=self.bus)
         voices_dir = os.getenv("JARVIS_PIPER_MODELS_DIR", "")
@@ -166,6 +166,13 @@ class DesktopApi:
 
     def install_module(self, profile: str, confirmed: bool = False) -> str:
         return self._call(lambda: self.modules.install(profile, bool(confirmed)))
+
+    def uninstall_module(self, profile: str, confirmed: bool = False) -> str:
+        return self._call(lambda: self.modules.uninstall(profile, bool(confirmed)))
+
+    def complete_onboarding(self, selection: Any, confirmed: bool = False) -> str:
+        """Sélection du premier lancement ; pywebview peut envoyer une liste ou un JSON."""
+        return self._call(lambda: self.modules.complete_onboarding(selection, bool(confirmed)))
 
     def remember_fact(self, fact: str) -> str:
         return self._call(lambda: {"ok": self.assistant.memory.remember(fact)})

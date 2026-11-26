@@ -5,10 +5,36 @@ export type Profile = {
   label: string
   description: string
   extra: string
+  required?: boolean
   available: boolean
   state: 'ready' | 'missing'
   missing_python: string[]
   missing_commands: string[]
+}
+
+export type ModuleRecord = {
+  operation: string
+  status: 'ok' | 'failed'
+  code: string
+  message: string
+  at: string
+}
+
+export type ModuleManifest = {
+  version: number
+  onboarding_done: boolean
+  selected: string[]
+  records: Record<string, ModuleRecord[]>
+  updated_at: string | null
+  path: string
+}
+
+export type ModuleInfo = {
+  ok: boolean
+  profiles: Profile[]
+  python: string
+  last_install: Record<string, unknown> | null
+  manifest: ModuleManifest
 }
 
 export type SystemInfo = {

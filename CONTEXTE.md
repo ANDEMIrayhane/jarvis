@@ -21,7 +21,8 @@ La refonte complète est implémentée sur la branche de travail :
 - CI GitHub Actions ajoutée ;
 - vagues 1 et 2 ajoutées : streaming Ollama, VAD et barge-in, modèles et voix pilotables, audit local, outils locaux, missions étape par étape et raccourci optionnel ;
 - événements `audio:level` (micro) et `speech:level` (Piper) : le globe suit l'amplitude réelle au lieu de sinusoïdes décoratives, et les satellites se déploient aussi au survol ;
-- **58 tests verts**, `compileall` OK, build UI OK.
+- installation pilotée par l'utilisateur : assistant de premier lancement, manifeste persistant `install-state.json`, désinstallation des paquets exclusifs, badges générés depuis `get_modules()` ;
+- **63 tests verts**, `compileall` OK, build UI OK.
 
 Le contenu de ces travaux est dans `main`. La branche de refonte initiale pointe à un commit antérieur ; `main` a continué d'évoluer ensuite.
 
@@ -48,7 +49,7 @@ Le contenu de ces travaux est dans `main`. La branche de refonte initiale pointe
 |`vision.py`|OCR local opt-in en thread|
 |`monitor.py`|CPU, mémoire, disque, réseau local|
 |`apps.py`|Inventaire des applications, sans lancement|
-|`module_manager.py`|10 profils, installation confirmée et revérifiée|
+|`module_manager.py`|10 profils, installation confirmée et revérifiée, manifeste local, retrait des paquets exclusifs, assistant de premier lancement|
 |`audit.py`, `tools.py`, `missions.py`|Historique local, outils réversibles, mission confirmée étape par étape|
 |`models.py`, `net.py`, `hotkey.py`|Catalogue local de modèles, adresse locale validée, raccourci opt-in|
 |`desktop.py`|Fenêtre pywebview 1360×860, nettoyage à la fermeture|
@@ -83,7 +84,7 @@ Toujours dans `main`. L'interface devient une console « centre de contrôle » 
 
 Spécification, choix de conception et idées d'amélioration priorisées : `docs/UI_TACTIQUE_2026-11.md`.
 
-Vérifications ajoutées : build OK, 58 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet) fonctionnelles.
+Vérifications ajoutées : build OK, 63 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet, gestionnaire de modules, assistant de premier lancement) fonctionnelles.
 
 ## 5. Contrat Python ↔ JavaScript
 
