@@ -1,6 +1,6 @@
 # Captures du 26 novembre 2026
 
-Ces images sont des **captures réelles** du build de l'interface (`src/jarvis/web`) tel qu'il s'exécute maintenant, prises dans Chromium headless 159 piloté par Playwright. Elles ne sont ni générées, ni retouchées, ni simulées.
+Ces images sont des **captures réelles** du build de l'interface (`src/jarvis/web`) au 26 novembre 2026, prises dans Chromium headless 159 piloté par Playwright. Elles ne sont ni générées, ni retouchées, ni simulées. Elles sont antérieures aux phases 1 à 3 ; les captures du build actuel se trouvent dans [`docs/images/`](../images/).
 
 ## Conditions exactes de prise
 

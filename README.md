@@ -8,13 +8,15 @@ Assistant personnel **local** pour Windows, pensé pour un utilisateur francopho
 
 La console s’ouvre en français, en mode **HORS LIGNE** par défaut. Les états du noyau viennent du backend, pas d’une animation décorative.
 
+Les captures ci-dessous ont été prises sur le **build actuel** (`src/jarvis/web`) en l'exécutant dans Chromium headless, en mode **APERÇU** : le pont Python n'étant pas connecté sur ce poste Linux, les échanges visibles sont ceux de la démo de l'interface. Le poste Windows avec WebView2 reste à valider séparément ([check-list](docs/VALIDATION_WINDOWS.md)).
+
 ![Console principale de Jarvis](docs/images/01-console.png)
 
 | Dialogue et confirmation | Gestionnaire de modules | Réglages et secrets |
 |---|---|---|
 | ![Dialogue avec confirmation](docs/images/02-conversation.png) | ![Gestionnaire de modules](docs/images/03-modules.png) | ![Réglages](docs/images/04-reglages.png) |
 
-![Vision OCR locale](docs/images/05-vision.png)
+![Flux OCR local, inactif par défaut](docs/images/05-vision.png)
 
 ![Fenêtre à 960×640](docs/images/06-petite-fenetre.png)
 
@@ -22,7 +24,7 @@ La console s’ouvre en français, en mode **HORS LIGNE** par défaut. Les état
 |---|---|---|
 | ![Mission](docs/images/07-mission.png) | ![Outils](docs/images/08-outils.png) | ![Historique](docs/images/09-historique.png) |
 
-Guide illustré complet : [`docs/INSTALLATION.md`](docs/INSTALLATION.md). Détail des vagues 1 et 2 : [`docs/VAGUE_1_2.md`](docs/VAGUE_1_2.md).
+Guide illustré complet : [`docs/INSTALLATION.md`](docs/INSTALLATION.md). Détail des vagues 1 et 2 : [`docs/VAGUE_1_2.md`](docs/VAGUE_1_2.md). Les captures antérieures aux phases 1 à 3 sont conservées à titre historique dans [`docs/today/`](docs/today/README.md).
 
 ## 1. Cap produit — inchangé
 
@@ -190,7 +192,7 @@ cd ..
 .\.venv\Scripts\python.exe -m compileall -q src
 ```
 
-État au 26 novembre 2026 : **99 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les vues historiques sont dans `docs/images/` ; les captures de l’interface rendue le 26 novembre, dont l'assistant de premier lancement, sont dans [`docs/today/`](docs/today/README.md). La validation sur le poste Windows cible reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
+État au 26 novembre 2026 : **99 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les captures de `docs/images/` ont été reprises sur le build actuel ; les vues de l'assistant de premier lancement sont aussi dans [`docs/today/`](docs/today/README.md). La validation sur le poste Windows cible reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
 
 Les opérations longues (installation, retrait, premier lancement, téléchargement de modèle) sont suivies et annulables : le pont annonce `task_started`, puis seulement le résultat vérifié. Un premier lancement partiel est signalé comme tel, et une exception du fournisseur ne produit jamais de réponse inventée.
 

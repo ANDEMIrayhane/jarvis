@@ -25,6 +25,7 @@ La refonte complète est implémentée sur la branche de travail :
 - préparation Windows : scripts `.bat` en CRLF, pré-flight WebView2 et `pythonnet`, journal `startup.log` masquant les secrets, check-list de validation dans `docs/VALIDATION_WINDOWS.md` ;
 - sécurité du pont (phase 2) : CSP du build, origines pywebview restreintes et serveur local loopback, `ipaddress` + garde des redirections, jetons de confirmation à usage unique, appels sérialisés, token Telegram absent des journaux ;
 - honnêteté fonctionnelle (phase 3) : tâches longues suivies et annulables (`src/jarvis/tasks.py`), succès d'installation annoncé seulement après vérification, erreur fournisseur sans réponse inventée, `/mode en-ligne` normalisé, champs de réglages préservés pendant le polling ;
+- illustrations actualisées : captures réelles du build courant dans `docs/images/`, avec provenance explicite (headless/APERÇU) dans `README.md` ;
 - **99 tests verts**, `compileall` OK, build UI OK.
 
 Le contenu de ces travaux est dans `main`. La branche de refonte initiale pointe à un commit antérieur ; `main` a continué d'évoluer ensuite.
@@ -79,7 +80,7 @@ Le frontend ne contient aucun endpoint IA et aucune clé. Un test d’architectu
 
 Ces travaux sont dans `main` ; la branche locale historique `ui/refonte-console-2026-11` n'est plus le lieu de travail. Hiérarchie recentrée sur la conversation, qui occupe désormais la colonne large ; état du noyau compact ; textes agrandis et surfaces plus calmes, avec la signature corail conservée. Côté comportement : navigation active selon le panneau ouvert, lien d’évitement, panneaux modaux fermables avec Échap et focalisés à l’ouverture, suivi de la réponse en flux sans forcer le défilement d’une personne remontée dans l’historique. Le pont `pywebview`, le bus d’événements et les règles de sécurité sont inchangés.
 
-Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 99 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire ; elle est suivie case par case dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md). Des captures de l'interface réellement rendue en navigation headless sont conservées dans `docs/today/`.
+Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 99 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire ; elle est suivie case par case dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md). Les captures illustrant le build actuel sont dans `docs/images/` (exécution headless du build, mode APERÇU) ; la série précédente est conservée dans `docs/today/`.
 
 ### Console tactique — itération 2 (novembre 2026)
 
@@ -159,6 +160,8 @@ git diff --check
 ```
 
 La CI reproduit ces étapes sur Ubuntu avec Python 3.11 et Node 22. Ne pas pousser ni fusionner `main` sans validation humaine sur le PC Windows cible : les cases sont dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
+
+**Exception tracée :** le 26 novembre 2026, le propriétaire du dépôt a explicitement demandé la publication de ces phases alors que la check-list Windows n'était pas encore remplie. Cette demande ne vaut pas validation technique : la check-list reste ouverte et l'avertissement ci-dessus reste opposable pour toute publication ultérieure.
 
 ## 9. Priorités suivantes
 
