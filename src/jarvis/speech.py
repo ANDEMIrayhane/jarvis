@@ -13,6 +13,7 @@ import tempfile
 from time import monotonic
 from typing import Any
 
+from .audio import audio_level
 from .events import EventBus
 from .voice import PiperSynthesizer, sentence_chunks
 
@@ -56,12 +57,21 @@ class PiperSpeaker:
         except ImportError:
             return
         rate = sample_rate or 22_050
-        duration = len(data) / rate if hasattr(data, "__len__") else 0.0
-        deadline = monotonic() + duration
+        size = len(data) if hasattr(data, "__len__") else 0
+        duration = size / rate
+        start = monotonic()
+        deadline = start + duration
+        block = max(1, int(0.05 * rate))
         sd.stop()
         sd.play(data, samplerate=rate)
         try:
             while not self._stop.is_set() and monotonic() < deadline:
+                if self.bus:
+                    # Niveau réel du signal en cours de lecture : l'interface
+                    # pilote la forme d'onde du globe avec cette valeur.
+                    offset = min(size, max(0, int((monotonic() - start) * rate)))
+                    window = data[offset : offset + block]
+                    self.bus.emit("speech:level", level=round(audio_level(window), 4))
                 self._stop.wait(0.05)
         finally:
             sd.stop()

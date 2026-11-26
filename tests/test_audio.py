@@ -53,8 +53,33 @@ def test_stop_interrupts_playback(settings, monkeypatch):
     assert speaker.available is True
     assert len(fake_sd.played) == 2
     assert fake_sd.stopped >= 2
-    assert any(event["value"] == "speak" for event in bus.peek())
-    assert any(event["value"] == "idle" for event in bus.peek())
+    assert any(event.get("value") == "speak" for event in bus.peek())
+    assert any(event.get("value") == "idle" for event in bus.peek())
 
     speaker.stop()
     assert speaker._stop.is_set() is True
+
+
+def test_speaker_emits_real_speech_levels(monkeypatch):
+    """Le globe doit pouvoir piloter sa forme d'onde avec le signal Piper réel."""
+    fake_sd = ModuleType("sounddevice")
+    fake_sd.play = lambda data, samplerate: None
+    fake_sd.stop = lambda: None
+    monkeypatch.setitem(sys.modules, "sounddevice", fake_sd)
+
+    fake_sf = ModuleType("soundfile")
+    fake_sf.read = lambda path, dtype: ([0.5] * 4410, 22050)
+    monkeypatch.setitem(sys.modules, "soundfile", fake_sf)
+
+    class FakeSynthesizer:
+        available = True
+
+        def synthesize_wav(self, text, destination):
+            return True, 22050
+
+    bus = EventBus()
+    speaker = PiperSpeaker(voice_model="/tmp/fake.onnx", bus=bus, synthesizer=FakeSynthesizer())
+    assert speaker.speak("Bonjour.") is True
+    levels = [event["level"] for event in bus.peek() if event["kind"] == "speech:level"]
+    assert levels
+    assert max(levels) >= 0.4

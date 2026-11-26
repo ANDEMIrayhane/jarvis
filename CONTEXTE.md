@@ -4,9 +4,11 @@
 
 Jarvis est un assistant personnel vocal **local** pour Windows, destiné à un utilisateur francophone au Bénin. Il doit rester fonctionnel, compréhensible pour une personne non technique et sûr : dialogue, écoute, parole, OCR opt-in, télémétrie locale et missions contrôlées.
 
-Dépôt privé : `https://github.com/ANDEMIrayhane/jarvis`. Branche de référence : `main`. La branche de refonte `refonte/assistant-local-2026` existe sur `origin` et pointe au même commit que `main` (`cec63ea`) : elle a été poussée, et son contenu est déjà dans `main`.
+Dépôt privé : `https://github.com/ANDEMIrayhane/jarvis`. Branche de référence : `main`. La branche `refonte/assistant-local-2026` existe sur `origin` et pointe à `cec63ea`, un commit antérieur dont le contenu est déjà dans `main`. `main` a ensuite reçu la console tactique puis le pilotage audio réel ; aucune fusion distincte n'a été nécessaire pour la refonte initiale.
 
-## 2. État au 24 novembre 2026
+Cap produit (26 novembre 2026) : faire de Jarvis l'assistant personnel de toute personne qui l'installe, pas seulement un usage individuel. Cela impose une interface compréhensible par une personne non technique, tout en préservant le fonctionnement hors ligne et les confirmations explicites.
+
+## 2. État au 26 novembre 2026
 
 La refonte complète est implémentée sur la branche de travail :
 
@@ -18,9 +20,10 @@ La refonte complète est implémentée sur la branche de travail :
 - offline gate renforcé : Ollama distant refusé hors ligne ;
 - CI GitHub Actions ajoutée ;
 - vagues 1 et 2 ajoutées : streaming Ollama, VAD et barge-in, modèles et voix pilotables, audit local, outils locaux, missions étape par étape et raccourci optionnel ;
-- **57 tests verts**, `compileall` OK, build UI OK.
+- événements `audio:level` (micro) et `speech:level` (Piper) : le globe suit l'amplitude réelle au lieu de sinusoïdes décoratives, et les satellites se déploient aussi au survol ;
+- **58 tests verts**, `compileall` OK, build UI OK.
 
-Le contenu de ces travaux est dans `main` (même commit que la branche de refonte). Aucune fusion distincte n’a été faite depuis.
+Le contenu de ces travaux est dans `main`. La branche de refonte initiale pointe à un commit antérieur ; `main` a continué d'évoluer ensuite.
 
 ## 3. Architecture backend
 
@@ -70,17 +73,17 @@ Le frontend ne contient aucun endpoint IA et aucune clé. Un test d’architectu
 
 ### Refonte de l’interface — novembre 2026
 
-Branche locale `ui/refonte-console-2026-11` (non poussée, non fusionnée). Hiérarchie recentrée sur la conversation, qui occupe désormais la colonne large ; état du noyau compact ; textes agrandis et surfaces plus calmes, avec la signature corail conservée. Côté comportement : navigation active selon le panneau ouvert, lien d’évitement, panneaux modaux fermables avec Échap et focalisés à l’ouverture, suivi de la réponse en flux sans forcer le défilement d’une personne remontée dans l’historique. Le pont `pywebview`, le bus d’événements et les règles de sécurité sont inchangés.
+Ces travaux sont dans `main` ; la branche locale historique `ui/refonte-console-2026-11` n'est plus le lieu de travail. Hiérarchie recentrée sur la conversation, qui occupe désormais la colonne large ; état du noyau compact ; textes agrandis et surfaces plus calmes, avec la signature corail conservée. Côté comportement : navigation active selon le panneau ouvert, lien d’évitement, panneaux modaux fermables avec Échap et focalisés à l’ouverture, suivi de la réponse en flux sans forcer le défilement d’une personne remontée dans l’historique. Le pont `pywebview`, le bus d’événements et les règles de sécurité sont inchangés.
 
-Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 57 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire.
+Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 58 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire ; des captures de l'interface réellement rendue en navigation headless sont conservées dans `docs/today/`.
 
 ### Console tactique — itération 2 (novembre 2026)
 
-Même branche `ui/refonte-console-2026-11`. L'interface devient une console « centre de contrôle » : globe de 360 losanges dessiné en Canvas 2D (`ui/src/components/Globe.tsx`) piloté par les cinq états du bus, cinq satellites orbitaux repliables (`ui/src/components/Satellites.tsx`), filaments SVG, PIP OCR permanent et barre supérieure système. Palette graphite/carmin/rubis, grille technique 24 px, verre fumé, aucune police distante. Le pont `pywebview`, les événements et les règles de sécurité restent inchangés.
+Toujours dans `main`. L'interface devient une console « centre de contrôle » : globe de 360 losanges dessiné en Canvas 2D (`ui/src/components/Globe.tsx`) piloté par les cinq états du bus, cinq satellites orbitaux repliables au clic ou au survol (`ui/src/components/Satellites.tsx`), filaments SVG, PIP OCR permanent et barre supérieure système. Palette graphite/carmin/rubis, grille technique 24 px, verre fumé, aucune police distante. Le 26 novembre, la vibration du globe et la forme d'onde de parole sont passées des sinusoïdes décoratives aux événements `audio:level` et `speech:level` émis par le backend. Le pont `pywebview`, les événements et les règles de sécurité restent inchangés.
 
 Spécification, choix de conception et idées d'amélioration priorisées : `docs/UI_TACTIQUE_2026-11.md`.
 
-Vérifications ajoutées : build OK, 57 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet) fonctionnelles.
+Vérifications ajoutées : build OK, 58 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet) fonctionnelles.
 
 ## 5. Contrat Python ↔ JavaScript
 

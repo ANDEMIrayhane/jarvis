@@ -128,6 +128,7 @@ export type BridgeEvent = {
   text?: string
   error?: string
   enabled?: boolean
+  level?: number
   ok?: boolean
   mission?: MissionInfo
 }

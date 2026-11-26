@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Cpu, HardDrive, Network, ShieldCheck } from 'lucide-react'
 import type { Dashboard, ModelInfo, Profile } from '../types'
@@ -32,18 +33,22 @@ export function Satellite({
   children,
   tone = 'normal',
 }: SatelliteProps) {
+  const [preview, setPreview] = useState(false)
+  const expanded = open || preview
   return (
     <section
       id={id}
       tabIndex={-1}
-      className={`satellite sat-${id} ${open ? 'is-open' : 'is-closed'} ${tone === 'alert' ? 'sat-alert' : ''}`}
+      className={`satellite sat-${id} ${expanded ? 'is-open' : 'is-closed'} ${tone === 'alert' ? 'sat-alert' : ''}`}
       aria-label={`Satellite ${index} : ${title}`}
+      onMouseLeave={() => setPreview(false)}
     >
       <button
         type="button"
         className="satellite-nodule"
-        aria-expanded={open}
+        aria-expanded={expanded}
         aria-controls={`${id}-body`}
+        onMouseEnter={() => { if (!open) setPreview(true) }}
         onClick={onToggle}
         title={open ? `Replier ${title}` : `Déployer ${title}`}
       >
@@ -61,7 +66,13 @@ export function Satellite({
                 ⤢
               </button>
             )}
-            <button type="button" className="sat-mini-button" onClick={onToggle} title="Replier" aria-label={`Replier ${title}`}>
+            <button
+              type="button"
+              className="sat-mini-button"
+              onClick={() => { if (preview && !open) setPreview(false); else onToggle() }}
+              title="Replier"
+              aria-label={`Replier ${title}`}
+            >
               −
             </button>
           </span>

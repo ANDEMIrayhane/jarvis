@@ -2,7 +2,7 @@
 
 Assistant personnel **local** pour Windows, pensé pour un utilisateur francophone au Bénin. Jarvis dialogue, écoute, parle, peut observer l’écran avec un OCR **opt-in**, surveille la machine localement et prépare des missions contrôlées. Il ne prend jamais le contrôle du poste sans confirmation explicite.
 
-> Refonte du 24 novembre 2026 : le projet a été restructuré autour d’un bus d’événements réel, d’un pont typé et d’une nouvelle console visuelle. La branche `refonte/assistant-local-2026` a été **poussée** et pointe au même commit que `main` (`cec63ea`) : son contenu est déjà dans `main`, sans fusion distincte.
+> État au 26 novembre 2026 : le projet est structuré autour d’un bus d’événements réel, d’un pont typé et d’une console visuelle dont le globe suit désormais l’amplitude audio réelle (micro et Piper). La branche `refonte/assistant-local-2026` pointe à un commit antérieur (`cec63ea`) dont le contenu est déjà dans `main` ; `main` a ensuite reçu la console tactique puis le pilotage audio réel, sans fusion distincte.
 
 ## 0. Aperçu
 
@@ -50,13 +50,13 @@ Les versions du frontend sont **épinglées** dans `ui/package.json`; `ui/packag
 
 ### Backend (`src/jarvis/`)
 
-- `events.py` : `EventBus` thread-safe. Les états `idle`, `listen`, `think`, `speak`, `error` viennent du backend, plus de `setTimeout` décoratif dans l’UI.
+- `events.py` : `EventBus` thread-safe. Les états `idle`, `listen`, `think`, `speak`, `error` viennent du backend, plus de `setTimeout` décoratif dans l’UI. Le bus transporte aussi `audio:level` et `speech:level` (RMS brut, aucun échantillon audio).
 - `bridge.py` : `DesktopApi`, unique surface Python ↔ JavaScript. Toutes les méthodes renvoient du JSON, aucune exception ne remonte à l’interface.
 - `assistant.py` : moteur conversationnel, confirmations, mémoire, planification, réponses.
 - `config.py`, `credentials.py`, `memory.py` : configuration validée, coffre `keyring`, mémoire JSON atomique sans secret.
 - `providers.py` : routeur Ollama / OpenRouter / Anthropic / Gemini. Le mode hors ligne exige un fournisseur distant désactivé **et** une base Ollama locale (`localhost`, `127.x`, `::1`).
 - `commands.py`, `planner.py`, `actions.py` : commandes explicites, distinction simple/mission, allowlist de 6 actions Windows.
-- `voice.py`, `audio.py`, `speech.py` : faster-whisper paresseux, micro avec fin de parole détectée (VAD), barge-in, Piper interruptible phrase par phrase et changeable à chaud.
+- `voice.py`, `audio.py`, `speech.py` : faster-whisper paresseux, micro avec fin de parole détectée (VAD), barge-in, Piper interruptible phrase par phrase et changeable à chaud. Le niveau réel du micro et du signal Piper est émis sur le bus pour animer le globe.
 - `audit.py` : journal local `audit.jsonl`, lectures dans l’interface, secrets masqués avant écriture.
 - `tools.py`, `missions.py` : notes, tâches, rappels, agenda `.ics`, recherche lecture seule ; mission exécutée étape par étape avec confirmation et annulation.
 - `models.py`, `net.py` : catalogue Ollama/Piper, téléchargement confirmé, garde-fou des adresses locales.
@@ -70,6 +70,8 @@ Les versions du frontend sont **épinglées** dans `ui/package.json`; `ui/packag
 - `src/App.tsx` : orchestration, polling du bus, états, panneaux, rafraîchissement des données locales.
 - `src/components/Presence.tsx` : noyau animé piloté par les événements réels.
 - `src/components/Conversation.tsx` : dialogue, réponse en flux, micro, confirmations et étapes de mission.
+- `src/components/Globe.tsx` : globe de 360 losanges en Canvas 2D, animé par les cinq états et par le niveau audio réel (`audio:level`, `speech:level`).
+- `src/components/Satellites.tsx` : cinq panneaux orbitaux repliables au clic ou au survol.
 - `src/components/SystemBar.tsx` : CPU / mémoire / disque et actions locales.
 - `src/components/Overlays.tsx` : modules, réglages et modèles, outils, historique, PIP OCR.
 - `src/api.ts` : adaptateur pywebview avec mode `APERÇU` quand le pont est absent.
@@ -183,7 +185,7 @@ cd ..
 .\.venv\Scripts\python.exe -m compileall -q src
 ```
 
-État au 24 novembre 2026 : **57 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement), 9 vues capturées dans `docs/images/`.
+État au 26 novembre 2026 : **58 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les vues historiques sont dans `docs/images/` ; les captures de l’interface rendue le 26 novembre sont dans [`docs/today/`](docs/today/README.md).
 
 La CI GitHub Actions exécute exactement ces étapes sur `main`, les branches `refonte/**` et les pull requests.
 
@@ -199,4 +201,4 @@ Ces points nécessitent le poste cible : ils ne peuvent pas être certifiés dep
 
 ## 9. Historique
 
-Le rapport d’exploration initial est conservé dans [`docs/RAPPORT_EXPLORATION_2026-11-24.md`](docs/RAPPORT_EXPLORATION_2026-11-24.md), la note de refonte dans [`docs/REFONTE_2026-11-24.md`](docs/REFONTE_2026-11-24.md) et le détail des vagues 1 et 2 dans [`docs/VAGUE_1_2.md`](docs/VAGUE_1_2.md). `main` reste intacte tant que la refonte n’a pas été validée puis fusionnée explicitement.
+Le rapport d’exploration initial est conservé dans [`docs/RAPPORT_EXPLORATION_2026-11-24.md`](docs/RAPPORT_EXPLORATION_2026-11-24.md), la note de refonte dans [`docs/REFONTE_2026-11-24.md`](docs/REFONTE_2026-11-24.md), le détail des vagues 1 et 2 dans [`docs/VAGUE_1_2.md`](docs/VAGUE_1_2.md) et le suivi de la console tactique dans [`docs/UI_TACTIQUE_2026-11.md`](docs/UI_TACTIQUE_2026-11.md). Le contenu de la refonte initiale est déjà dans `main` ; aucune fusion distincte n’a été nécessaire.

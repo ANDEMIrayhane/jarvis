@@ -4,7 +4,7 @@
 
 Refonte de l'interface Web (`ui/`) en console de surveillance locale : globe de losanges central, cinq satellites orbitaux dépliables, PIP OCR, barre supérieure discretement « système ». Le pont `window.pywebview.api`, le bus d'événements, les règles de sécurité et le backend ne sont pas modifiés.
 
-Branche de travail : `ui/refonte-console-2026-11` (locale, non poussée).
+Cette console est intégrée dans `main` ; la branche locale historique `ui/refonte-console-2026-11` n'est plus le lieu de travail.
 
 ## Direction artistique retenue
 
@@ -43,7 +43,7 @@ Chaque satellite alterne nodule lumineux et carte en verre fumé. Le bouton `MOD
 ## Vérifications
 
 - `npm run build` (TypeScript strict + Vite) : OK.
-- `pytest` : 57 tests verts. `compileall`, `git diff --check` : OK.
+- `pytest` : 58 tests verts. `compileall`, `git diff --check` : OK.
 - Contrôle navigateur headless (Chromium 145, 1360×860 et 960×640) : aucun erreur console, canvas effectivement peint, aucun satellite hors écran ni chevauchement, repli/déploiement et volet complet fonctionnels.
 - **Reste à valider sur le poste Windows cible** (WebView2) : rendu réel des polices, fluidité 60 FPS, comportement des boutons de fenêtre (le pont n'expose pas encore ces contrôles : un message propre est affiché).
 
@@ -67,3 +67,20 @@ Chaque satellite alterne nodule lumineux et carte en verre fumé. Le bouton `MOD
 11. **Globe WebGL** : remplacer le Canvas 2D par un maillage instancié si le poste cible montre des limitations à 60 FPS ; le contrat visuel et les cinq états restent identiques.
 12. **Cartographie des modules sur les orbites** : chaque nodule porte un anneau de statut (vert prêt / carmin manquant) mis à jour par `get_events`, sans ouvrir le gestionnaire.
 13. **Journal visuel des actions** : mini-frise horizontale en bas de scène, alimentée par `get_history`, avec retour sur chaque confirmation.
+
+## Suivi — 26 novembre 2026
+
+Premier passage de « comblement des écarts » dans l'existant, sans changement de signature du pont `DesktopApi` :
+
+| Écart constaté | Correction appliquée |
+|---|---|
+| Vibration d'écoute synthétique (`Math.sin`) | Le globe consomme `audio:level`, déjà émis par `Microphone` pendant la capture VAD. L'amplitude vient du micro, aucun échantillon audio ne traverse le pont. |
+| Forme d'onde de parole synthétique | `PiperSpeaker` émet `speech:level` pendant la lecture ; la forme d'onde et les ondes concentriques suivent le signal Piper réel. |
+| Repli au clic seulement | Un satellite replié s'ouvre aussi au survol (`preview`) ; le clic reste le chemin clavier et l'épinglage. |
+| Niveau absent | En mode `APERÇU` ou sans module audio, le niveau reste à zéro : aucune vibration simulée n'est inventée. |
+
+Contrat ajouté : événements `audio:level` et `speech:level` avec un champ `level` (RMS brut). L'UI normalise et lisse cette valeur dans le cycle d'animation, sans provoquer de rendu React à chaque échantillon.
+
+Vérifications : **58 tests verts**, `npm run build`, `compileall`, `git diff --check` OK.
+
+Écarts restants, non traités faute de décision : globe en Canvas 2D (pas WebGL/Three.js), score de confiance OCR absent du moteur local (`CONFIANCE · —` volontaire), CSS maison au lieu de Tailwind, orbites animées en CSS plutôt qu'avec Framer Motion.

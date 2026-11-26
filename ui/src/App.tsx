@@ -86,6 +86,7 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [toast, setToast] = useState('')
   const messageId = useRef(0)
+  const levelRef = useRef(0)
   const focusInput = () => document.querySelector<HTMLInputElement>('.composer input')?.focus()
 
   const addMessage = (role: ChatMessage['role'], text: string, level = 'info', action: string | null = null) => {
@@ -223,6 +224,9 @@ export default function App() {
     const timer = window.setInterval(async () => {
       const events = await callApi<{ events: BridgeEvent[] }>('get_events')
       for (const event of events?.events ?? []) {
+        if ((event.kind === 'audio:level' || event.kind === 'speech:level') && typeof event.level === 'number') {
+          levelRef.current = Math.min(1, Math.max(0, event.level * 12))
+        }
         if (event.kind === 'presence' && event.value && typeof event.value === 'string') setPresence(event.value as Presence)
         if (event.kind === 'provider:error' && event.message) setToast(event.message)
         if (event.kind === 'assistant:token' && typeof event.text === 'string' && event.text) {
@@ -253,6 +257,10 @@ export default function App() {
           )
         }
       }
+      const hasLevel = (events?.events ?? []).some(
+        (event) => event.kind === 'audio:level' || event.kind === 'speech:level',
+      )
+      if (!hasLevel) levelRef.current *= 0.7
       await load()
     }, 900)
     return () => window.clearInterval(timer)
@@ -380,7 +388,7 @@ export default function App() {
 
         <div className="globe-zone">
           <div className={`globe-frame state-${presence}`}>
-            <Globe state={presence} />
+            <Globe state={presence} levelRef={levelRef} />
             <span className="globe-tick tick-top" aria-hidden="true" />
             <span className="globe-tick tick-bottom" aria-hidden="true" />
             <span className="globe-tick tick-left" aria-hidden="true" />

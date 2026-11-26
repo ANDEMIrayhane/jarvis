@@ -3,6 +3,8 @@ import type { Presence } from '../types'
 
 type Props = {
   state: Presence
+  /** Niveau audio réel émis par le pont (micro ou Piper), mis à jour sans rendu React. */
+  levelRef?: { current: number }
 }
 
 type Point = { x: number; y: number; z: number }
@@ -58,9 +60,10 @@ function rotate(point: Point, cosY: number, sinY: number, cosX: number, sinX: nu
   return { x, y: point.y * cosX - z * sinX, z: point.y * sinX + z * cosX }
 }
 
-export function Globe({ state }: Props) {
+export function Globe({ state, levelRef }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const angleRef = useRef(0)
+  const smoothRef = useRef(0)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -99,6 +102,12 @@ export function Globe({ state }: Props) {
       const delta = Math.min(0.05, (now - previous) / 1000)
       previous = now
 
+      // Lissage du niveau réel : les événements arrivent par paquets, le
+      // rendu reste fluide sans provoquer de rendu React à chaque échantillon.
+      const target = levelRef?.current ?? 0
+      smoothRef.current += (target - smoothRef.current) * 0.2
+      const level = smoothRef.current
+
       const speed = state === 'think' ? 0.62 : state === 'speak' ? 0.22 : state === 'error' ? 0.08 : 0.15
       if (!reduced) angleRef.current += delta * speed
 
@@ -135,7 +144,7 @@ export function Globe({ state }: Props) {
 
       for (const { facet, points, depth } of visible) {
         const light = Math.max(0, depth)
-        const jitter = state === 'listen' && !reduced ? Math.sin(time * 10 + facet.seed) * 1.9 : 0
+        const jitter = state === 'listen' && !reduced ? level * 7 : 0
         let alpha = (0.09 + 0.46 * light) * breath * stutter
         if (state === 'think') alpha += (0.5 + 0.5 * Math.sin(facet.band * 11 - time * 4)) * 0.24 * light
         if (state === 'listen') alpha += 0.1 * light
@@ -165,10 +174,10 @@ export function Globe({ state }: Props) {
       if (state === 'listen' && !reduced) {
         context.fillStyle = 'rgba(255, 92, 78, 0.5)'
         for (const particle of particles) {
-          const progress = (time * particle.speed + particle.phase * 0.12) % 1
+          const progress = (time * particle.speed * (0.5 + level * 2.5) + particle.phase * 0.12) % 1
           const x = centerX + (particle.x - 0.5) * radius * 1.5
           const y = centerY + radius * 0.75 - progress * radius * 1.7
-          context.globalAlpha = Math.sin(progress * Math.PI) * 0.5
+          context.globalAlpha = Math.sin(progress * Math.PI) * (0.25 + level * 0.75)
           context.fillRect(x, y, 1.6, 1.6)
         }
         context.globalAlpha = 1
@@ -180,7 +189,7 @@ export function Globe({ state }: Props) {
           const progress = ((time * 0.42 + ring / 3) % 1)
           context.beginPath()
           context.arc(centerX, centerY, radius * (0.5 + progress * 0.85), 0, Math.PI * 2)
-          context.strokeStyle = `rgba(255, 78, 62, ${((1 - progress) * 0.3).toFixed(3)})`
+          context.strokeStyle = `rgba(255, 78, 62, ${((1 - progress) * (0.12 + level * 0.35)).toFixed(3)})`
           context.lineWidth = 1
           context.stroke()
         }
@@ -195,7 +204,7 @@ export function Globe({ state }: Props) {
         for (let x = 0; x <= 56; x += 1) {
           const position = centerX - radius * 0.8 + (x / 56) * radius * 1.6
           const envelope = Math.sin((x / 56) * Math.PI)
-          const amplitude = (Math.sin(time * 9 + x * 0.5) * 0.6 + Math.sin(time * 15 - x * 0.23) * 0.4) * envelope
+          const amplitude = (Math.sin(time * 9 + x * 0.5) * 0.6 + Math.sin(time * 15 - x * 0.23) * 0.4) * envelope * (0.2 + level * 1.8)
           const y = baseline + amplitude * 13
           if (x === 0) context.moveTo(position, y)
           else context.lineTo(position, y)
