@@ -118,7 +118,7 @@ def test_ollama_stream_emits_tokens(settings, monkeypatch):
                 ]
             )
 
-    monkeypatch.setattr("jarvis.providers.request.urlopen", lambda *a, **k: FakeResponse())
+    monkeypatch.setattr("jarvis.providers.urlopen_allowed", lambda *a, **k: FakeResponse())
     router = ProviderRouter(settings)
     tokens: list[str] = []
     router.on_token = tokens.append

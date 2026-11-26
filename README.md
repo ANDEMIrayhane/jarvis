@@ -54,7 +54,7 @@ Les versions du frontend sont **épinglées** dans `ui/package.json`; `ui/packag
 - `bridge.py` : `DesktopApi`, unique surface Python ↔ JavaScript. Toutes les méthodes renvoient du JSON, aucune exception ne remonte à l’interface.
 - `assistant.py` : moteur conversationnel, confirmations, mémoire, planification, réponses.
 - `config.py`, `credentials.py`, `memory.py` : configuration validée, coffre `keyring`, mémoire JSON atomique sans secret.
-- `providers.py` : routeur Ollama / OpenRouter / Anthropic / Gemini. Le mode hors ligne exige un fournisseur distant désactivé **et** une base Ollama locale (`localhost`, `127.x`, `::1`).
+- `providers.py` : routeur Ollama / OpenRouter / Anthropic / Gemini. Le mode hors ligne exige un fournisseur distant désactivé **et** une base Ollama réellement locale (`localhost`, `127.0.0.0/8`, `::1` — vérification par `ipaddress`, pas par préfixe texte).
 - `commands.py`, `planner.py`, `actions.py` : commandes explicites, distinction simple/mission, allowlist de 6 actions Windows.
 - `voice.py`, `audio.py`, `speech.py` : faster-whisper paresseux, micro avec fin de parole détectée (VAD), barge-in, Piper interruptible phrase par phrase et changeable à chaud. Le niveau réel du micro et du signal Piper est émis sur le bus pour animer le globe.
 - `audit.py` : journal local `audit.jsonl`, lectures dans l’interface, secrets masqués avant écriture.
@@ -86,11 +86,12 @@ Aucune ligne de commande à connaître :
 
 1. Installez **Python 3.11+** depuis [python.org/downloads](https://www.python.org/downloads/) en cochant **« Add Python to PATH »**.
 2. Installez **Node.js 22 LTS** depuis [nodejs.org](https://nodejs.org/) avec les options par défaut.
-3. Dans le dossier du projet, **double-cliquez sur `INSTALLER.bat`**.
+3. Installez le **WebView2 Runtime** depuis [developer.microsoft.com/microsoft-edge/webview2](https://developer.microsoft.com/microsoft-edge/webview2/) s’il n’est pas déjà présent avec Edge.
+4. Dans le dossier du projet, **double-cliquez sur `INSTALLER.bat`**.
 
-Le script vérifie les deux programmes, crée l’environnement, installe les composants, prépare l’interface, lance les tests puis ouvre Jarvis. Si Python ou Node.js manque, il ouvre tout seul la page de téléchargement et vous explique la marche à suivre.
+Le script vérifie les trois programmes, installe automatiquement `pythonnet`, crée l’environnement, prépare l’interface, lance les tests puis ouvre Jarvis. Si Python, Node.js ou WebView2 manque, il ouvre tout seul la page de téléchargement et vous explique la marche à suivre.
 
-Au quotidien, il suffit de **double-cliquer sur `DEMARRER.bat`**. Le guide illustré est dans [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+Au quotidien, il suffit de **double-cliquer sur `DEMARRER.bat`**. Le guide illustré est dans [`docs/INSTALLATION.md`](docs/INSTALLATION.md). La validation à faire sur le poste Windows cible est suivie dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
 
 Au **premier lancement**, l'assistant intégré demande quelles fonctions installer (micro, voix, OCR, IA locale, etc.) et mémorise le choix dans `install-state.json` (dans `%APPDATA%\Jarvis`). Les fonctions essentielles sont toujours incluses, et aucun paquet n'est installé sans la confirmation finale. Ce choix est rejouable depuis le gestionnaire de modules.
 
@@ -98,8 +99,9 @@ Au **premier lancement**, l'assistant intégré demande quelles fonctions instal
 
 | Étape | Action |
 |---|---|
+| PRE | Vérifie WebView2 et ouvre sa page de téléchargement si le Runtime manque |
 | 1/4 | Crée `.venv` avec le Python installé |
-| 2/4 | Installe `.[desktop,monitor,secrets,dev]` dans cet environnement |
+| 2/4 | Installe `.[desktop,monitor,secrets,dev]` dans cet environnement, puis vérifie `pythonnet` |
 | 3/4 | Lance `npm ci` puis `npm run build` dans `ui/` |
 | 4/4 | Exécute `pytest -q`, puis appelle `DEMARRER.bat` |
 
@@ -169,7 +171,8 @@ Voir [`docs/SECURITY.md`](docs/SECURITY.md) pour le détail et [`docs/COMMANDS.m
 - aucune commande shell construite depuis du langage naturel ;
 - actions sensibles confirmées une par une ;
 - aucune clé dans Git, les logs, le frontend ou `memory.json` ;
-- mode hors ligne : aucun fournisseur distant, aucune base Ollama externe ;
+- mode hors ligne : aucun fournisseur distant, aucune base Ollama externe, redirections revalidées à chaque saut ;
+- pont accessible seulement depuis la page locale servie en loopback, avec CSP stricte et jetons de confirmation à usage unique ;
 - OCR opt-in et local ; monitoring limité à la machine ;
 - outils locaux sans shell, recherche lecture seule, historique avec secrets masqués ;
 - mission multi-étapes jamais autonome, chaque étape confirmée séparément ;
@@ -187,7 +190,7 @@ cd ..
 .\.venv\Scripts\python.exe -m compileall -q src
 ```
 
-État au 26 novembre 2026 : **63 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les vues historiques sont dans `docs/images/` ; les captures de l’interface rendue le 26 novembre, dont l'assistant de premier lancement, sont dans [`docs/today/`](docs/today/README.md).
+État au 26 novembre 2026 : **93 tests verts**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement). Les vues historiques sont dans `docs/images/` ; les captures de l’interface rendue le 26 novembre, dont l'assistant de premier lancement, sont dans [`docs/today/`](docs/today/README.md). La validation sur le poste Windows cible reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
 
 La CI GitHub Actions exécute exactement ces étapes sur `main`, les branches `refonte/**` et les pull requests.
 

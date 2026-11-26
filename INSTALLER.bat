@@ -19,6 +19,10 @@ if errorlevel 1 goto PYVERSION
 where npm >nul 2>nul
 if errorlevel 1 goto NONODE
 
+echo [PRE] Verification de WebView2 (fenetre Windows)...
+call :CHECK_WEBVIEW2
+if errorlevel 1 goto NOWEBVIEW
+
 if not exist ".venv\Scripts\python.exe" (
   echo [1/4] Creation de l'environnement Python...
   py -3 -m venv .venv
@@ -32,6 +36,10 @@ echo [2/4] Installation des composants Python...
 if errorlevel 1 goto ERROR
 ".\.venv\Scripts\python.exe" -m pip install -e ".[desktop,monitor,secrets,dev]"
 if errorlevel 1 goto ERROR
+
+echo Verification de la passerelle Windows (pythonnet)...
+".\.venv\Scripts\python.exe" -c "import clr" >nul 2>nul
+if errorlevel 1 goto NONET
 
 echo [3/4] Preparation de l'interface...
 cd ui
@@ -91,9 +99,37 @@ echo Note le message affiche ci-dessus et demande de l'aide.
 pause
 exit /b 1
 
+:NOWEBVIEW
+echo.
+echo WebView2 Runtime n'est pas installe.
+echo Jarvis en a besoin pour afficher sa fenetre Windows.
+echo 1. Telecharge le Runtime Evergreen :
+echo    https://developer.microsoft.com/microsoft-edge/webview2/
+echo 2. Installe-le, puis relance INSTALLER.bat.
+start "" "https://developer.microsoft.com/microsoft-edge/webview2/"
+pause
+exit /b 1
+
+:NONET
+echo.
+echo La passerelle Windows (pythonnet) n'est pas disponible.
+echo Relance INSTALLER.bat : le paquet est installe avec le profil desktop.
+echo Si le probleme revient, note le dernier message affiche.
+pause
+exit /b 1
+
 :ERROR
 echo.
 echo Une etape a echoue. Relance INSTALLER.bat une fois.
 echo Si le probleme revient, note le dernier message affiche.
 pause
+exit /b 1
+
+:CHECK_WEBVIEW2
+reg query "HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8EDB-032A2F2B0F9D}" /v pv >nul 2>nul
+if not errorlevel 1 exit /b 0
+reg query "HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8EDB-032A2F2B0F9D}" /v pv >nul 2>nul
+if not errorlevel 1 exit /b 0
+reg query "HKCU\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8EDB-032A2F2B0F9D}" /v pv >nul 2>nul
+if not errorlevel 1 exit /b 0
 exit /b 1

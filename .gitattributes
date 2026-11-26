@@ -1,0 +1,12 @@
+# Les scripts Windows doivent rester en CRLF, même si le dépôt est cloné
+# sur Linux/macOS ou téléchargé sous forme d'archive.
+*.bat text eol=crlf
+
+# Le reste du code reste en LF, quel que soit le système de développement.
+*.py text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf

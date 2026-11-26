@@ -63,6 +63,8 @@ function demoResponse(name: string, args: unknown[]): ApiResponse {
       }
     case 'get_events':
       return { ok: true, events: [] }
+    case 'request_confirmation':
+      return { ok: true, token: 'aperçu', action: String(args[0] ?? ''), target: String(args[1] ?? '') }
     case 'get_modules':
       return { ok: true, profiles: demoState.profiles, python: 'aperçu', last_install: null, manifest: demoState.manifest }
     case 'get_actions':
@@ -151,18 +153,45 @@ function demoResponse(name: string, args: unknown[]): ApiResponse {
   }
 }
 
+function bridgeError(message: string): ApiResponse {
+  return { ok: false, code: 'bridge_error', message }
+}
+
 export async function callApi<T extends ApiResponse = ApiResponse>(
   name: string,
   ...args: unknown[]
 ): Promise<T | null> {
   if (isDemo) return demoResponse(name, args) as T
   const method = window.pywebview?.api?.[name]
-  if (!method) return null
-  const raw = await method(...args)
-  if (typeof raw !== 'string') return null
+  if (!method) return bridgeError(`Méthode « ${name} » absente du pont local.`) as T
   try {
-    return JSON.parse(raw) as T
+    const raw = await method(...args)
+    if (typeof raw !== 'string') return bridgeError('Réponse du pont local invalide.') as T
+    try {
+      return JSON.parse(raw) as T
+    } catch {
+      return bridgeError('Réponse du pont local illisible.') as T
+    }
   } catch {
-    return null
+    return bridgeError('Le pont local n’a pas répondu.') as T
   }
+}
+
+/** Demande au backend un jeton à usage unique avant une action durable. */
+export async function callConfirmedApi<T extends ApiResponse = ApiResponse>(
+  name: string,
+  target: string,
+  ...args: unknown[]
+): Promise<T | null> {
+  const confirmation = await callApi<{ ok?: boolean; token?: string; message?: string }>(
+    'request_confirmation',
+    name,
+    target,
+  )
+  if (!confirmation?.ok || typeof confirmation.token !== 'string') {
+    return bridgeError(
+      confirmation?.message ?? 'Confirmation indisponible : aucune action n’a été effectuée.',
+    ) as T
+  }
+  return callApi<T>(name, ...args, confirmation.token)
 }

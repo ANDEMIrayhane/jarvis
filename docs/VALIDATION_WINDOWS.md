@@ -1,0 +1,66 @@
+# Check-list de validation Windows
+
+**Statut : non validée.** Aucune case n'est cochée tant que le poste Windows cible n'a pas été testé physiquement. Ce document remplace les impressions « ça devrait marcher » par des constats.
+
+Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la compilation et le rendu, **pas** le poste Windows (WebView2, micro, Piper, `keyring`, OCR, scaling, fermeture).
+
+## 1. Poste utilisé pour la validation
+
+À renseigner au moment du test, sans inventer de valeur :
+
+- [ ] Machine : ____________________
+- [ ] Windows : version/build ____________________
+- [ ] WebView2 Runtime (Evergreen) : version ____________________
+- [ ] Python : version ____________________
+- [ ] Node.js : version ____________________
+- [ ] Résolutions testées : 1360 × 860 et 960 × 640
+- [ ] Scaling Windows testé : 100 % / 125 % / 150 %
+
+## 2. Installation depuis une archive propre
+
+- [ ] Le dossier provient d'une **ZIP téléchargée et extraite**, pas d'un clone Git avec `core.autocrlf`.
+- [ ] `INSTALLER.bat` affiche `[PRE] Verification de WebView2...`.
+- [ ] Si WebView2 est absent : message explicite, ouverture de la page de téléchargement, arrêt propre.
+- [ ] Si WebView2 est présent : l'installation continue sans message d'erreur.
+- [ ] Aucun message `The system cannot find the batch label specified`.
+- [ ] `[1/4]` à `[4/4]` s'affichent dans l'ordre, puis « Installation terminee ».
+- [ ] `npm ci` réussit sans recours au fallback `npm install`.
+- [ ] Les 93 tests passent à l'étape `[4/4]`.
+
+## 3. Démarrage et journal
+
+- [ ] `DEMARRER.bat` ouvre la fenêtre Jarvis.
+- [ ] `%APPDATA%\Jarvis\startup.log` existe et contient une ligne `Démarrage de Jarvis`.
+- [ ] Aucune fenêtre blanche, aucun message `pythonw` silencieux.
+- [ ] Le serveur local intégré de pywebview est actif : aucune ligne `Serveur local pywebview indisponible` dans le journal.
+- [ ] Aucune violation CSP dans la console de la webview (`default-src 'none'`, pas de script inline).
+- [ ] La fermeture de la fenêtre se fait sans traceback dans le journal.
+- [ ] Fermeture pendant une synthèse Piper : le journal reste propre.
+- [ ] Fermeture pendant une capture OCR : le journal reste propre.
+- [ ] Si `src/jarvis/web/index.html` est retiré temporairement : boîte de dialogue visible + ligne `Arrêt au démarrage` dans le journal.
+
+## 4. Fonctions réelles
+
+- [ ] Micro absent ou refusé : message sur les autorisations Windows, pas « module manquant » à tort.
+- [ ] Micro présent : transcription française locale, aucun échantillon audio envoyé.
+- [ ] Profil Audio installé depuis le gestionnaire, puis `faster_whisper` détecté comme prêt.
+- [ ] Piper : une voix `.onnx` + `.onnx.json` sélectionnée, synthèse audible, interruption effective.
+- [ ] `keyring` : clé enregistrée, masquée dans l'interface, retrouvée après redémarrage.
+- [ ] OCR : désactivé par défaut, activation explicite, Tesseract avec données `fra`, arrêt effectif.
+- [ ] Ollama local : réponse en flux, état du globe cohérent, aucune adresse distante acceptée hors ligne.
+- [ ] Assistant de premier lancement : sélection confirmée, modules vérifiés, rejouable depuis MODULES.
+- [ ] Un double-clic sur « Confirmer l'étape » n'exécute qu'une seule étape (jeton à usage unique).
+- [ ] Une installation refusée puis relancée depuis le bouton fonctionne : le jeton n'est pas réutilisé à tort.
+- [ ] Désinstallation d'un profil : paquets exclusifs retirés, profils essentiels protégés.
+
+## 5. Interface et accessibilité
+
+- [ ] 1360 × 860 : aucun chevauchement, aucune barre de défilement horizontale.
+- [ ] 960 × 640 : idem, y compris avec scaling 125 % et 150 %.
+- [ ] Navigation clavier complète : modales, boutons, cases à cocher, confirmation en deux temps.
+- [ ] Aucune erreur console dans la webview réelle (pas seulement en Chromium headless).
+- [ ] Aucune donnée inventée affichée comme mesure : l'APERÇU n'apparaît pas dans l'application distribuée.
+
+## 6. Critère de publication
+
+La publication n'est autorisée que si **toutes** les cases ci-dessus sont cochées et si un compte rendu daté est joint à la release. Conformément à `CONTEXTE.md`, `main` ne doit pas être poussé ni fusionné avant cette validation humaine.

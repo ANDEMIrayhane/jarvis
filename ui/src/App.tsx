@@ -15,7 +15,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react'
-import { callApi, isDemo } from './api'
+import { callApi, callConfirmedApi, isDemo } from './api'
 import { Conversation } from './components/Conversation'
 import { Globe } from './components/Globe'
 import { FocusSheet, HistorySheet, ModuleSheet, OnboardingSheet, SettingsSheet, ToolsSheet, VisionPip } from './components/Overlays'
@@ -113,15 +113,15 @@ export default function App() {
     if (modules?.manifest) setManifest(modules.manifest)
     if (!full) return
     const [audit, localTools, catalog, shortcut] = await Promise.all([
-      callApi<{ entries: AuditEntry[] }>('get_history'),
+      callApi<{ ok?: boolean; entries: AuditEntry[] }>('get_history'),
       callApi<ToolsInfo>('get_tools'),
       callApi<ModelInfo>('get_models'),
       callApi<HotkeyInfo>('get_hotkey'),
     ])
-    if (audit?.entries) setHistory(audit.entries)
-    if (localTools) setTools(localTools)
-    if (catalog) setModels(catalog)
-    if (shortcut) setHotkey(shortcut)
+    if (audit?.ok) setHistory(audit.entries)
+    if (localTools?.ok) setTools(localTools)
+    if (catalog?.ok) setModels(catalog)
+    if (shortcut?.ok) setHotkey(shortcut)
   }
 
   const show = (result: ApiResponse | null, fallback: string) => {
@@ -187,21 +187,22 @@ export default function App() {
   }
 
   const install = async (profile: Profile) => {
-    const result = await callApi<{ message?: string }>('install_module', profile.key, true)
+    const result = await callConfirmedApi<{ message?: string; ok?: boolean }>('install_module', profile.key, profile.key)
     setNotice(result?.message ?? `Installation de ${profile.label} terminée.`)
     setToast(result?.message ?? '')
     await load(true)
   }
 
   const uninstall = async (profile: Profile) => {
-    const result = await callApi<{ message?: string }>('uninstall_module', profile.key, true)
+    const result = await callConfirmedApi<{ message?: string; ok?: boolean }>('uninstall_module', profile.key, profile.key)
     setNotice(result?.message ?? `Retrait de ${profile.label} terminé.`)
     setToast(result?.message ?? '')
     await load(true)
   }
 
   const finishOnboarding = async (keys: string[]) => {
-    const result = await callApi<{ message?: string; ok?: boolean }>('complete_onboarding', keys, true)
+    const target = [...keys].sort().join(',')
+    const result = await callConfirmedApi<{ message?: string; ok?: boolean }>('complete_onboarding', target, keys)
     setOnboardingOpen(false)
     if (result?.message) setToast(result.message)
     await load(true)
@@ -215,8 +216,8 @@ export default function App() {
     await load()
   }
 
-  const missionNext = async (confirmed: boolean) => {
-    const result = await callApi<{ ok?: boolean; message?: string; mission?: MissionInfo }>('mission_next', confirmed)
+  const missionNext = async (_confirmed: boolean) => {
+    const result = await callConfirmedApi<{ ok?: boolean; message?: string; mission?: MissionInfo }>('mission_next', '')
     if (result?.message) show(result, result.message)
     if (result?.mission) setMission(result.mission)
     await load(true)
@@ -326,7 +327,10 @@ export default function App() {
   }
   const toggleMode = async () => {
     const result = await callApi('set_mode', !online)
-    if (!result) setToast('Bascule de mode indisponible sur ce pont local.')
+    if (result?.ok !== true) {
+      setToast(typeof result?.message === 'string' ? result.message : 'Bascule de mode indisponible sur ce pont local.')
+      return
+    }
     await load(true)
   }
   const windowAction = async (action: 'minimize' | 'maximize' | 'close') => {
@@ -588,8 +592,8 @@ export default function App() {
           show(result, 'Modèle sélectionné.')
           await load(true)
         }}
-        onPull={async (model, confirmed) => {
-          const result = await callApi<{ message?: string }>('pull_model', model, confirmed)
+        onPull={async (model, _confirmed) => {
+          const result = await callConfirmedApi<{ message?: string }>('pull_model', model, model)
           show(result, 'Téléchargement demandé.')
           await load(true)
         }}

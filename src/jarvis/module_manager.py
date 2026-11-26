@@ -207,6 +207,15 @@ class ModuleManager:
                 return profile
         raise ValueError("Profil de module inconnu")
 
+    def has_profile(self, key: str) -> bool:
+        """Valide une clé sans lever d'exception, pour le pont."""
+        return any(profile.key == str(key).strip().casefold() for profile in PROFILES)
+
+    @classmethod
+    def parse_selection(cls, selection: Any) -> list[str]:
+        """Interprète la sélection envoyée par l'interface."""
+        return cls._parse_keys(selection)
+
     @staticmethod
     def _parse_keys(selection: Any) -> list[str]:
         if isinstance(selection, str):

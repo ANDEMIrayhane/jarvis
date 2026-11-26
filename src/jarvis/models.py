@@ -12,10 +12,9 @@ import json
 import re
 from pathlib import Path
 from typing import Any
-from urllib import request
 from urllib.error import HTTPError, URLError
 
-from .net import is_loopback
+from .net import is_loopback, urlopen_allowed
 
 _MODEL_NAME = re.compile(r"^[A-Za-z0-9._:-]{1,100}$")
 
@@ -48,7 +47,9 @@ class ModelCatalog:
         if not self._allowed():
             return []
         try:
-            with request.urlopen(self.base_url + "/api/tags", timeout=5) as response:
+            with urlopen_allowed(
+                self.base_url + "/api/tags", timeout=5, allow_remote=self.online
+            ) as response:
                 data = json.loads(response.read().decode("utf-8"))
         except (URLError, HTTPError, TimeoutError, OSError, ValueError):
             return []
@@ -92,14 +93,14 @@ class ModelCatalog:
                 "message": "Adresse Ollama distante bloquée en mode hors ligne.",
             }
         payload = json.dumps({"name": name, "stream": False}).encode("utf-8")
-        req = request.Request(
-            self.base_url + "/api/pull",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         try:
-            with request.urlopen(req, timeout=600) as response:
+            with urlopen_allowed(
+                self.base_url + "/api/pull",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=600,
+                allow_remote=self.online,
+            ) as response:
                 response.read()
         except (URLError, HTTPError, TimeoutError, OSError):
             return {

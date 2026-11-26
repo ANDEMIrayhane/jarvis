@@ -11,13 +11,12 @@ from dataclasses import dataclass
 import json
 import os
 from typing import Any, Callable
-from urllib import request
 from urllib.error import HTTPError, URLError
 
 from .config import Settings
 from .credentials import CredentialStore
 from .events import EventBus
-from .net import is_loopback
+from .net import is_loopback, urlopen_allowed
 
 SUPPORTED = ("ollama", "openrouter", "anthropic", "gemini")
 _ENDPOINTS = {
@@ -115,11 +114,18 @@ class ProviderRouter:
             self.bus.emit("provider:error", code=code, message=message)
 
     @staticmethod
-    def _post(url: str, payload: dict[str, Any], headers: dict[str, str] | None = None) -> dict:
+    def _post(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str] | None = None,
+        *,
+        allow_remote: bool = False,
+    ) -> dict:
         data = json.dumps(payload).encode("utf-8")
         request_headers = {"Content-Type": "application/json", **(headers or {})}
-        req = request.Request(url, data=data, headers=request_headers, method="POST")
-        with request.urlopen(req, timeout=20) as response:
+        with urlopen_allowed(
+            url, data=data, headers=request_headers, timeout=20, allow_remote=allow_remote
+        ) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def _ollama(self, text: str, system: str) -> str | None:
@@ -135,6 +141,7 @@ class ProviderRouter:
                     ],
                     "stream": False,
                 },
+                allow_remote=self.config.online,
             )
         except (URLError, HTTPError, TimeoutError, OSError, ValueError):
             self._warn("ollama_unavailable", "Ollama n'est pas joignable en local.")
@@ -156,15 +163,15 @@ class ProviderRouter:
             "stream": True,
         }
         request_body = json.dumps(payload).encode("utf-8")
-        req = request.Request(
-            url,
-            data=request_body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         collected: list[str] = []
         try:
-            with request.urlopen(req, timeout=60) as response:
+            with urlopen_allowed(
+                url,
+                data=request_body,
+                headers={"Content-Type": "application/json"},
+                timeout=60,
+                allow_remote=self.config.online,
+            ) as response:
                 for line in response:
                     if not line.strip():
                         continue
@@ -197,6 +204,7 @@ class ProviderRouter:
                     ],
                 },
                 {"Authorization": f"Bearer {key}"},
+                allow_remote=True,
             )
         except (URLError, HTTPError, TimeoutError, OSError, ValueError):
             self._warn("provider_unavailable", "Le fournisseur distant n'a pas répondu.")
@@ -215,6 +223,7 @@ class ProviderRouter:
                     "messages": [{"role": "user", "content": text}],
                 },
                 {"x-api-key": key, "anthropic-version": "2023-06-01"},
+                allow_remote=True,
             )
         except (URLError, HTTPError, TimeoutError, OSError, ValueError):
             self._warn("provider_unavailable", "Le fournisseur distant n'a pas répondu.")
@@ -233,6 +242,7 @@ class ProviderRouter:
                     "contents": [{"parts": [{"text": text}]}],
                 },
                 {"x-goog-api-key": key},
+                allow_remote=True,
             )
         except (URLError, HTTPError, TimeoutError, OSError, ValueError):
             self._warn("provider_unavailable", "Le fournisseur distant n'a pas répondu.")

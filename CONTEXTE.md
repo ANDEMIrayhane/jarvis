@@ -22,7 +22,9 @@ La refonte complète est implémentée sur la branche de travail :
 - vagues 1 et 2 ajoutées : streaming Ollama, VAD et barge-in, modèles et voix pilotables, audit local, outils locaux, missions étape par étape et raccourci optionnel ;
 - événements `audio:level` (micro) et `speech:level` (Piper) : le globe suit l'amplitude réelle au lieu de sinusoïdes décoratives, et les satellites se déploient aussi au survol ;
 - installation pilotée par l'utilisateur : assistant de premier lancement, manifeste persistant `install-state.json`, désinstallation des paquets exclusifs, badges générés depuis `get_modules()` ;
-- **63 tests verts**, `compileall` OK, build UI OK.
+- préparation Windows : scripts `.bat` en CRLF, pré-flight WebView2 et `pythonnet`, journal `startup.log` masquant les secrets, check-list de validation dans `docs/VALIDATION_WINDOWS.md` ;
+- sécurité du pont (phase 2) : CSP du build, origines pywebview restreintes et serveur local loopback, `ipaddress` + garde des redirections, jetons de confirmation à usage unique, appels sérialisés, token Telegram absent des journaux ;
+- **93 tests verts**, `compileall` OK, build UI OK.
 
 Le contenu de ces travaux est dans `main`. La branche de refonte initiale pointe à un commit antérieur ; `main` a continué d'évoluer ensuite.
 
@@ -76,7 +78,7 @@ Le frontend ne contient aucun endpoint IA et aucune clé. Un test d’architectu
 
 Ces travaux sont dans `main` ; la branche locale historique `ui/refonte-console-2026-11` n'est plus le lieu de travail. Hiérarchie recentrée sur la conversation, qui occupe désormais la colonne large ; état du noyau compact ; textes agrandis et surfaces plus calmes, avec la signature corail conservée. Côté comportement : navigation active selon le panneau ouvert, lien d’évitement, panneaux modaux fermables avec Échap et focalisés à l’ouverture, suivi de la réponse en flux sans forcer le défilement d’une personne remontée dans l’historique. Le pont `pywebview`, le bus d’événements et les règles de sécurité sont inchangés.
 
-Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 58 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire ; des captures de l'interface réellement rendue en navigation headless sont conservées dans `docs/today/`.
+Vérifications exécutées : `npm run build` (TypeScript strict inclus), `pytest` 93 verts, `compileall`, `git diff --check`. La validation visuelle sur le poste Windows cible (WebView2, 1360×860 et 960×640) reste à faire ; elle est suivie case par case dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md). Des captures de l'interface réellement rendue en navigation headless sont conservées dans `docs/today/`.
 
 ### Console tactique — itération 2 (novembre 2026)
 
@@ -84,7 +86,7 @@ Toujours dans `main`. L'interface devient une console « centre de contrôle » 
 
 Spécification, choix de conception et idées d'amélioration priorisées : `docs/UI_TACTIQUE_2026-11.md`.
 
-Vérifications ajoutées : build OK, 63 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet, gestionnaire de modules, assistant de premier lancement) fonctionnelles.
+Vérifications ajoutées : build OK, 93 tests verts, contrôle headless Chromium à 1360×860 et 960×640 sans erreur console, sans chevauchement de panneaux et avec interactions (repli, mode orbite, volet complet, gestionnaire de modules, assistant de premier lancement) fonctionnelles.
 
 ## 5. Contrat Python ↔ JavaScript
 
@@ -155,11 +157,11 @@ python -m compileall -q src
 git diff --check
 ```
 
-La CI reproduit ces étapes sur Ubuntu avec Python 3.11 et Node 22. Ne pas pousser ni fusionner `main` sans validation humaine sur le PC Windows cible.
+La CI reproduit ces étapes sur Ubuntu avec Python 3.11 et Node 22. Ne pas pousser ni fusionner `main` sans validation humaine sur le PC Windows cible : les cases sont dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
 
 ## 9. Priorités suivantes
 
-1. Faire valider la nouvelle fenêtre sur le vrai poste Windows (WebView2, scaling, fermeture propre).
+1. Remplir [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md) sur le vrai poste Windows (WebView2, scaling, fermeture propre).
 2. Tester micro absent, installation Audio, transcription faster-whisper et interruption Piper.
 3. Tester le coffre `keyring`, la rotation de clé et Tesseract français.
 4. Après validation seulement : distribution — la refonte initiale est déjà dans `main` ; aucune fusion n'est nécessaire pour elle.

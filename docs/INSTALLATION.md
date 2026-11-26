@@ -4,14 +4,17 @@ Ce guide est fait pour une personne qui veut **juste que ça marche**. Pas besoi
 
 ## 1. Ce dont vous avez besoin
 
-Deux petits programmes gratuits, à installer **une seule fois** :
+Trois petits programmes gratuits, à installer **une seule fois** :
 
 | Programme | Pourquoi | Téléchargement |
 |---|---|---|
 | Python 3.11 ou plus récent | Fait fonctionner le cerveau de Jarvis | [python.org/downloads](https://www.python.org/downloads/) |
 | Node.js 22 LTS | Prépare la fenêtre et les boutons | [nodejs.org](https://nodejs.org/) |
+| WebView2 Runtime | Affiche la fenêtre Windows de Jarvis | [WebView2 Evergreen](https://developer.microsoft.com/microsoft-edge/webview2/) |
 
-**Important pour Python :** pendant l’installation, coche la case **« Add Python to PATH »** en bas de la fenêtre. C’est la seule étape piège.
+WebView2 est souvent déjà installé avec Microsoft Edge. `INSTALLER.bat` le vérifie : si le Runtime manque, il ouvre la bonne page et s’arrête avant toute installation.
+
+**Important pour Python :** pendant l’installation, coche la case **« Add Python to PATH »** en bas de la fenêtre. C’est la seule étape piège. `pythonnet`, nécessaire à la fenêtre Windows, est installé automatiquement par `INSTALLER.bat`.
 
 ## 2. Installation en une action
 
@@ -22,6 +25,7 @@ Deux petits programmes gratuits, à installer **une seule fois** :
 Une fenêtre noire s’ouvre et affiche simplement où elle en est :
 
 ```text
+[PRE] Verification de WebView2 (fenetre Windows)...
 [1/4] Creation de l'environnement Python...
 [2/4] Installation des composants Python...
 [3/4] Preparation de l'interface...
@@ -31,7 +35,7 @@ Installation terminee. Lancement de Jarvis...
 
 Patientez quelques minutes la première fois. À la fin, la fenêtre Jarvis s’ouvre toute seule.
 
-Si Python ou Node.js manque, le script ouvre automatiquement la bonne page de téléchargement et vous explique quoi faire. Il n’y a rien à taper.
+Si Python, Node.js ou WebView2 manque, le script ouvre automatiquement la bonne page de téléchargement et vous explique quoi faire. Il n’y a rien à taper.
 
 ## 3. Ouvrir Jarvis les autres jours
 
@@ -80,7 +84,7 @@ Certaines fonctions ont besoin d’un programme supplémentaire (Tesseract pour 
 | « Python n'est pas installé » | Installez Python depuis le lien, cochez **Add Python to PATH**, relancez `INSTALLER.bat` |
 | « Node.js n'est pas installé » | Installez Node.js LTS depuis le lien, relancez `INSTALLER.bat` |
 | « Une étape a échoué » | Relancez `INSTALLER.bat` une fois. Si ça revient, notez le dernier message affiché |
-| La fenêtre ne s’ouvre pas | Double-cliquez sur `DEMARRER.bat` ; si rien ne se passe, redémarrez le PC |
+| La fenêtre ne s’ouvre pas | Double-cliquez sur `DEMARRER.bat`. Si rien ne se passe, ouvrez `%APPDATA%\Jarvis\startup.log` : la cause du démarrage y est écrite |
 | Le micro ne répond pas | Ouvrez **MODULES**, cherchez **Audio**, puis cliquez sur **Installer** et confirmez |
 | Pas de voix | Ouvrez **MODULES**, cherchez **Voix**, puis installez le profil et choisissez un modèle Piper local |
 | Vision OCR indisponible | Installez Tesseract avec le français et redémarrez Jarvis |

@@ -56,11 +56,18 @@ class TelegramBot:
                 for update in updates:
                     self.offset = max(self.offset, int(update["update_id"]) + 1)
                     self.handle_update(update)
-            except requests.RequestException:
-                LOG.exception("Erreur réseau Telegram ; nouvel essai dans 5 secondes")
+            except requests.RequestException as exc:
+                # LOG.exception écrirait l'URL complète, token compris.
+                LOG.error(
+                    "Erreur réseau Telegram (%s) ; nouvel essai dans 5 secondes",
+                    type(exc).__name__,
+                )
                 time.sleep(5)
-            except Exception:
-                LOG.exception("Erreur de traitement ; nouvel essai dans 2 secondes")
+            except Exception as exc:
+                LOG.error(
+                    "Erreur de traitement (%s) ; nouvel essai dans 2 secondes",
+                    type(exc).__name__,
+                )
                 time.sleep(2)
 
 
