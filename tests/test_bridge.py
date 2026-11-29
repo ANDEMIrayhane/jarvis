@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from threading import Event, Thread
+from types import SimpleNamespace
 
 from jarvis.bridge import DesktopApi
 
@@ -95,7 +96,7 @@ def test_dashboard_contains_every_ui_section(settings):
 
 def test_events_are_drained_once(settings):
     api = DesktopApi(settings)
-    api.bus.emit("presence", value="listen")
+    api._bus.emit("presence", value="listen")
     first = decode(api.get_events())["events"]
     second = decode(api.get_events())["events"]
     assert len(first) == 1
@@ -108,7 +109,7 @@ def test_errors_are_structured_without_traceback(settings):
     def broken():
         raise RuntimeError("secret-traceback-details")
 
-    api.modules.list_profiles = broken
+    api._modules.list_profiles = broken
     result = decode(api.get_modules())
     assert result["ok"] is False
     assert result["code"] == "internal_error"
@@ -123,7 +124,7 @@ def test_save_api_key_is_called_once(settings, monkeypatch):
         calls.append((provider, key))
         return True
 
-    monkeypatch.setattr(api.assistant.providers, "save_key", fake_save)
+    monkeypatch.setattr(api._assistant.providers, "save_key", fake_save)
     result = decode(api.save_api_key("ollama", "abcd"))
     assert result["ok"] is True
     assert len(calls) == 1
@@ -146,7 +147,7 @@ def _token(api, action, target=""):
 def test_raw_boolean_is_not_a_confirmation(settings, monkeypatch):
     api = DesktopApi(settings)
     calls = []
-    monkeypatch.setattr(api.modules, "install", lambda key, confirmed: calls.append((key, confirmed)) or {"ok": True})
+    monkeypatch.setattr(api._modules, "install", lambda key, confirmed: calls.append((key, confirmed)) or {"ok": True})
     result = decode(api.install_module("audio", True))
     assert result["code"] == "confirmation_required"
     assert calls == []
@@ -156,7 +157,7 @@ def test_confirmation_token_is_bound_to_action_and_single_use(settings, monkeypa
     api = DesktopApi(settings)
     calls = []
     monkeypatch.setattr(
-        api.modules,
+        api._modules,
         "install",
         lambda key, confirmed, **kwargs: calls.append((key, confirmed)) or {"ok": True},
     )
@@ -180,7 +181,7 @@ def test_confirmation_rejects_unknown_actions_and_targets(settings):
 def test_expired_confirmation_is_refused(settings, monkeypatch):
     api = DesktopApi(settings)
     calls = []
-    monkeypatch.setattr(api.modules, "install", lambda key, confirmed: calls.append((key, confirmed)) or {"ok": True})
+    monkeypatch.setattr(api._modules, "install", lambda key, confirmed: calls.append((key, confirmed)) or {"ok": True})
     api._confirmations.ttl = -1
     token = _token(api, "install_module", "audio")
     assert decode(api.install_module("audio", token))["code"] == "confirmation_required"
@@ -191,7 +192,7 @@ def test_onboarding_confirmation_normalizes_selection(settings, monkeypatch):
     api = DesktopApi(settings)
     calls = []
     monkeypatch.setattr(
-        api.modules,
+        api._modules,
         "complete_onboarding",
         lambda keys, confirmed, **kwargs: calls.append((keys, confirmed)) or {"ok": True},
     )
@@ -214,7 +215,7 @@ def test_concurrent_calls_are_serialized_but_events_stay_readable(settings, monk
         assert release.wait(2)
         return {"ok": True}
 
-    monkeypatch.setattr(api.modules, "list_profiles", slow)
+    monkeypatch.setattr(api._modules, "list_profiles", slow)
     worker = Thread(target=lambda: api.get_modules(), daemon=True)
     worker.start()
     assert entered.wait(1)
@@ -232,7 +233,7 @@ def test_long_task_reports_progress_then_the_real_failure(settings, monkeypatch)
         progress("Étape intermédiaire réelle")
         return {"ok": False, "code": "install_failed", "message": "échec vérifié"}
 
-    monkeypatch.setattr(api.modules, "install", slow_install)
+    monkeypatch.setattr(api._modules, "install", slow_install)
     started = decode(api.install_module("audio", _token(api, "install_module", "audio")))
     assert started["code"] == "task_started"
     done = decode(api.wait_task(started["task_id"]))
@@ -257,7 +258,7 @@ def test_only_one_durable_task_runs_at_a_time(settings, monkeypatch):
         assert release.wait(2)
         return {"ok": True, "code": "installed"}
 
-    monkeypatch.setattr(api.modules, "install", blocking)
+    monkeypatch.setattr(api._modules, "install", blocking)
     first = decode(api.install_module("audio", _token(api, "install_module", "audio")))
     assert first["code"] == "task_started"
     assert entered.wait(1)
@@ -268,6 +269,38 @@ def test_only_one_durable_task_runs_at_a_time(settings, monkeypatch):
     assert decode(api.wait_task(first["task_id"]))["ok"] is True
 
 
+def test_text_cannot_confirm_a_system_action_through_the_bridge(settings, monkeypatch):
+    executed = []
+    monkeypatch.setattr(
+        "jarvis.actions.SafeActionExecutor.execute",
+        lambda self, action: executed.append(action)
+        or SimpleNamespace(ok=True, message="ok"),
+    )
+    api = DesktopApi(settings)
+    proposed = decode(api.send_message("ouvre la calculatrice"))
+    assert proposed["pending_action"] == "open_calculator"
+    assert isinstance(proposed["confirmation_token"], str)
+    reply = decode(api.send_message("confirmer"))
+    assert reply["level"] == "warning"
+    assert executed == []
+
+
+def test_confirm_action_consumes_a_single_use_bound_token(settings, monkeypatch):
+    executed = []
+    monkeypatch.setattr(
+        "jarvis.actions.SafeActionExecutor.execute",
+        lambda self, action: executed.append(action)
+        or SimpleNamespace(ok=True, message="Action envoyée."),
+    )
+    api = DesktopApi(settings)
+    token = decode(api.send_message("éteins le pc"))["confirmation_token"]
+    assert decode(api.confirm_action("shutdown", True))["code"] == "confirmation_required"
+    assert decode(api.confirm_action("open_calculator", token))["code"] == "confirmation_required"
+    assert decode(api.confirm_action("shutdown", token))["ok"] is True
+    assert decode(api.confirm_action("shutdown", token))["code"] == "confirmation_required"
+    assert executed == ["shutdown"]
+
+
 def test_cancelled_task_is_not_reported_as_success(settings, monkeypatch):
     api = DesktopApi(settings)
 
@@ -276,7 +309,7 @@ def test_cancelled_task_is_not_reported_as_success(settings, monkeypatch):
             pass
         return {"ok": False, "code": "cancelled", "message": "Installation annulée."}
 
-    monkeypatch.setattr(api.modules, "install", cooperative)
+    monkeypatch.setattr(api._modules, "install", cooperative)
     started = decode(api.install_module("audio", _token(api, "install_module", "audio")))
     assert decode(api.cancel_task(started["task_id"]))["code"] == "cancel_requested"
     final = decode(api.wait_task(started["task_id"]))

@@ -188,6 +188,7 @@ export type Reply = {
   level: string
   kind: string
   pending_action: string | null
+  confirmation_token?: string | null
   metrics: MetricsInfo
   mission?: MissionInfo | null
 }

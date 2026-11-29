@@ -75,6 +75,7 @@ export default function App() {
   const [presence, setPresence] = useState<Presence>('idle')
   const [listening, setListening] = useState(false)
   const [pendingAction, setPendingAction] = useState<string | null>(null)
+  const [pendingToken, setPendingToken] = useState<string | null>(null)
   const [mission, setMission] = useState<MissionInfo | null>(null)
   const [history, setHistory] = useState<AuditEntry[]>([])
   const [tools, setTools] = useState<ToolsInfo | null>(null)
@@ -170,11 +171,33 @@ export default function App() {
         ),
       )
       setPendingAction(reply.pending_action ?? null)
+      setPendingToken(reply.confirmation_token ?? null)
       if (reply.mission) setMission(reply.mission)
     } else {
       setMessages((current) => current.filter((message) => message.id !== placeholderId))
     }
     if (isDemo) setPresence('idle')
+    await load(true)
+  }
+
+  // La confirmation est un appel dédié avec jeton à usage unique : le texte
+  // « oui » envoyé par le pont ne peut jamais exécuter une action système.
+  const confirmPending = async () => {
+    if (!pendingAction || !pendingToken) {
+      setToast('Confirmation indisponible : relance la demande.')
+      return
+    }
+    const action = pendingAction
+    const result = await callApi<{ ok?: boolean; text?: string; message?: string }>(
+      'confirm_action', action, pendingToken,
+    )
+    setPendingAction(null)
+    setPendingToken(null)
+    addMessage(
+      'jarvis',
+      result?.text ?? result?.message ?? 'Action non confirmée.',
+      result?.ok ? 'success' : 'error',
+    )
     await load(true)
   }
 
@@ -396,7 +419,7 @@ export default function App() {
       presence={presence}
       pendingAction={pendingAction}
       mission={mission}
-      onConfirm={() => void send('confirmer', false)}
+      onConfirm={() => void confirmPending()}
       onCancel={() => void send('annuler', false)}
       onMissionNext={(confirmed) => void missionNext(confirmed)}
       onMissionUndo={() => void missionUndo()}

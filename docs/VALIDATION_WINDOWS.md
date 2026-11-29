@@ -25,15 +25,19 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Aucun message `The system cannot find the batch label specified`.
 - [ ] `[1/4]` à `[4/4]` s'affichent dans l'ordre, puis « Installation terminee ».
 - [ ] `npm ci` réussit sans recours au fallback `npm install`.
-- [ ] Les 99 tests passent à l'étape `[4/4]`.
+- [ ] Les **147** tests passent à l'étape `[4/4]` (état au 29 novembre 2026 ; le nombre exact doit être relu dans le journal de CI).
 
 ## 3. Démarrage et journal
 
 - [ ] `DEMARRER.bat` ouvre la fenêtre Jarvis.
 - [ ] `%APPDATA%\Jarvis\startup.log` existe et contient une ligne `Démarrage de Jarvis`.
 - [ ] Aucune fenêtre blanche, aucun message `pythonw` silencieux.
-- [ ] Le serveur local intégré de pywebview est actif : aucune ligne `Serveur local pywebview indisponible` dans le journal.
-- [ ] Aucune violation CSP dans la console de la webview (`default-src 'none'`, pas de script inline).
+- [ ] Le serveur local intégré de pywebview est actif : l'URL chargée est `http://127.0.0.1:<port>/`, pas `file://`. Aucune ligne `Serveur local pywebview indisponible` dans le journal.
+- [ ] La fenêtre est créée avec `gui="edgechromium"` : si WebView2 est absent, `DEMARRER.bat` affiche un message explicite, sans repli silencieux sur MSHTML.
+- [ ] Aucune violation CSP dans la console de la webview (`default-src 'none'`, `script-src 'self'`, `connect-src 'none'`, aucun `file:`, pas de script inline).
+- [ ] Depuis la console, un lien ou `window.location = "https://exemple.com"` est annulé par le garde de navigation ; la page reste affichée et le journal contient `Navigation refusée`.
+- [ ] Une tentative d'ouverture de nouvelle fenêtre vers un site externe est refusée.
+- [ ] Dans la console du navigateur, `pywebview.api.assistant`, `pywebview.api.modules`, `pywebview.api.wait_task` et `pywebview.api.memory` sont `undefined` ; `Object.keys(pywebview.api)` contient uniquement les 39 noms attendus.
 - [ ] La fermeture de la fenêtre se fait sans traceback dans le journal.
 - [ ] Fermeture pendant une synthèse Piper : le journal reste propre.
 - [ ] Fermeture pendant une capture OCR : le journal reste propre.
@@ -50,6 +54,9 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Ollama local : réponse en flux, état du globe cohérent, aucune adresse distante acceptée hors ligne.
 - [ ] Assistant de premier lancement : sélection confirmée, modules vérifiés, rejouable depuis MODULES.
 - [ ] Un double-clic sur « Confirmer l'étape » n'exécute qu'une seule étape (jeton à usage unique).
+- [ ] Écrire « oui » ou « confirmer » dans la conversation après une proposition **n'exécute rien** : le bouton « Confirmer » est obligatoire.
+- [ ] `/mission next` saisi dans la conversation n'exécute aucune étape : l'interface demande le bouton dédié.
+- [ ] « Annule l'arrêt » propose une confirmation et n'annule rien avant validation par le bouton.
 - [ ] Une installation refusée puis relancée depuis le bouton fonctionne : le jeton n'est pas réutilisé à tort.
 - [ ] Désinstallation d'un profil : paquets exclusifs retirés, profils essentiels protégés.
 - [ ] Installation d'un profil absent : la fenêtre reste utilisable pendant pip, une progression s'affiche, et le profil n'est marqué prêt qu'après vérification.

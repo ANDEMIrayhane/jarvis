@@ -100,8 +100,10 @@ function demoResponse(name: string, args: unknown[]): ApiResponse {
         demoState.mission = mission
       }
       demoState.messages.push({ text: reply, pending_action: nextPending })
-      return { ok: true, text: reply, level: nextPending || mission ? 'warning' : 'info', kind: mission ? 'mission' : 'simple', pending_action: nextPending, mission, metrics: { total: 0, successful: 0, failed: 0, last_action: null, last_at: null } }
+      return { ok: true, text: reply, level: nextPending || mission ? 'warning' : 'info', kind: mission ? 'mission' : 'simple', pending_action: nextPending, confirmation_token: nextPending ? 'aperçu' : null, mission, metrics: { total: 0, successful: 0, failed: 0, last_action: null, last_at: null } }
     }
+    case 'confirm_action':
+      return { ok: true, text: 'Action confirmée (aperçu).', level: 'success' }
     case 'set_mode':
       demoState.online = Boolean(args[0])
       return { ok: true, mode: demoState.online ? 'online' : 'offline' }

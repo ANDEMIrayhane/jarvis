@@ -8,7 +8,13 @@ Dépôt privé : `https://github.com/ANDEMIrayhane/jarvis`. Branche de référen
 
 Cap produit (26 novembre 2026) : faire de Jarvis l'assistant personnel de toute personne qui l'installe, pas seulement un usage individuel. Cela impose une interface compréhensible par une personne non technique, tout en préservant le fonctionnement hors ligne et les confirmations explicites.
 
-## 2. État au 26 novembre 2026
+## 2. État au 29 novembre 2026 (stable, non validé sur Windows)
+
+Chantiers 1 à 3 du programme de stabilisation terminés : surface du pont réduite de 853 à 39 fonctions nommées, garde de navigation WebView2 sur l'origine loopback, confirmations par jetons liés à usage unique (le texte du pont ne peut plus exécuter une action). **147 tests verts**, `compileall` OK, build UI OK. Aucun push ni déploiement ; la check-list Windows reste entièrement à valider. Détail, analyses et limites : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md).
+
+L'état historique suivant est conservé tel quel au 26 novembre 2026.
+
+### État historique au 26 novembre 2026
 
 La refonte complète est implémentée sur la branche de travail :
 
