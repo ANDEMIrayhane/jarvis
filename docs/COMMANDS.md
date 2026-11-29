@@ -12,9 +12,9 @@ Source courte et vérifiable des entrées acceptées. Toute nouvelle commande do
 |`/mode offline`|Coupe les fournisseurs distants et exige un Ollama local|Configuration|
 |`/mode online`|Autorise les fournisseurs distants configurés|Configuration|
 |`/mode <autre>`|Refus explicite avec message d’erreur|Erreur|
-|`/confirm`, `/confirmer`|Exécute l’action en attente|Confirmation|
+|`/confirm`, `/confirmer`|Exécute l’action en attente (canaux authentifiés uniquement ; le pont bureau exige le bouton + jeton)|Confirmation|
 |`/cancel`, `/annuler`|Annule l’action en attente|Confirmation|
-|`/cancel_shutdown`|Annule un arrêt Windows différé|Action sensible|
+|`/cancel_shutdown`|Propose l’annulation d’un arrêt Windows différé, puis confirmation obligatoire|Action sensible|
 |`/note <texte>`|Ajoute une ligne datée dans `notes.md`|Outil local|
 |`/tache <texte>`|Ajoute une tâche dans `tasks.json`|Outil local|
 |`/tasks`|Liste les tâches avec leur référence|Information|
@@ -26,7 +26,7 @@ Source courte et vérifiable des entrées acceptées. Toute nouvelle commande do
 |`/remember <fait>`|Mémorise un fait (jamais un secret)|Mémoire|
 |`/forget <fait>`|Oublie un fait mémorisé|Mémoire|
 |`/history`|Indique le nombre d’événements de l’audit local|Information|
-|`/mission next`|Exécute l’étape suivante d’une mission|Mission|
+|`/mission next`| Sur le pont bureau : demande le bouton dédié, n’exécute rien ; sur un canal authentifié : exécute l’étape|Mission|
 |`/mission undo`|Annule la dernière étape réversible|Mission|
 |`/mission cancel`|Abandonne la mission en cours|Mission|
 |`/mission status`|Affiche l’état de la mission|Mission|
@@ -42,11 +42,11 @@ Source courte et vérifiable des entrées acceptées. Toute nouvelle commande do
 |`ouvre le navigateur`|`open_browser`|Oui|
 |`verrouille le pc`|`lock_workstation`|Oui|
 |`éteins le pc`, `eteins le pc`|`shutdown` (délai de 30 s)|Oui|
-|`annule l'arrêt`, `annule l arrêt`|`cancel_shutdown`|Oui, sauf `/cancel_shutdown` explicite|
+|`annule l'arrêt`, `annule l arrêt`|`cancel_shutdown`|Oui, bouton « Confirmer » obligatoire sur le bureau|
 |`note <texte>`|Ajout d’une note|Non, effet local réversible|
 |`ajoute une tâche <texte>`|Ajout d’une tâche|Non, effet local réversible|
 
-Les actions système ne lancent rien immédiatement : elles créent un `pending_action` et demandent « confirmer » ou « annuler ».
+Les actions système ne lancent rien immédiatement : elles créent un `pending_action` et un jeton. Sur le bureau, seul le bouton « Confirmer » (appel `confirm_action` avec le jeton) exécute ; les mots « oui » ou « confirmer » saisis dans la conversation ne suffisent pas.
 
 ## 3. Allowlist d’actions
 
@@ -60,7 +60,7 @@ Les outils locaux forment une seconde allowlist : `note`, `task_add`, `task_done
 
 Le planificateur classe comme mission une demande de plus de 14 mots ou contenant un marqueur : `puis`, `ensuite`, `pour que`, `organise`, `compare`, `prépare`, `configure`, `installe`.
 
-Une mission affiche ses étapes dans la conversation. Chaque étape est exécutée **une par une**, après une confirmation distincte (bouton « Étape suivante » puis « Confirmer l’étape », ou `/mission next`). Les boutons « Annuler la dernière » et « Abandonner » restent disponibles.
+Une mission affiche ses étapes dans la conversation. Chaque étape est exécutée **une par une**, après une confirmation distincte par le bouton « Confirmer l’étape ». `/mission next` ne peut pas exécuter d’étape depuis le pont bureau : il rappelle le bouton à utiliser. Les boutons « Annuler la dernière » et « Abandonner » restent disponibles.
 
 Les étapes ne peuvent utiliser que les outils locaux autorisés. Quand la demande ne contient aucun outil identifiable, la mission se limite à trois étapes sans effet sur le poste : clarifier, préparer, vérifier avec l’utilisateur.
 
@@ -87,7 +87,7 @@ Boutons et gestes :
 
 - micro : capture avec détection de fin de parole puis transcription faster-whisper ;
 - `■` dans la composer : arrêt immédiat de la parole ;
-- `Confirmer` / `Annuler` : mêmes effets que les commandes slash ;
+- `Confirmer` / `Annuler` : confirmation par jeton pour les actions système et les étapes de mission ; l’annulation reste disponible par texte ;
 - `Heure locale`, `Statut`, `Calculatrice` : raccourcis vers les commandes ci-dessus ;
 - `Outils` : notes, tâches, rappels, agenda local `.ics`, recherche lecture seule ;
 - `Historique` : propositions, confirmations, annulations et résultats ;
