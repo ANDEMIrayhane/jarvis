@@ -307,7 +307,7 @@ Aucun test UI contourné ; aucune installation non reproductible silencieuse ; b
 
 ### Limites
 
-La configuration CI a été vérifiée localement par lecture et par les tests d'architecture : **le workflow n'a pas été exécuté sur GitHub**, aucun push n'ayant été fait. `INSTALLER.bat` n'a pas été exécuté sur Windows : seul son contenu et son encodage ont été contrôlés.
+Lors de la rédaction du chantier 7, la configuration CI n'avait été vérifiée que localement, par lecture et par les tests d'architecture : **le workflow n'avait pas été exécuté sur GitHub**, aucun push n'ayant encore été fait. Le push de la branche puis sa fusion dans `main` ont été autorisés et effectués ensuite ; le résultat réel de la CI GitHub reste à consulter. `INSTALLER.bat` n'a pas été exécuté sur Windows : seul son contenu et son encodage ont été contrôlés.
 
 ---
 
@@ -335,11 +335,11 @@ Aucun nouveau fichier source : ce chantier clôt le rapport dans ce document et 
 
 - Positifs : **192 tests Python** verts ; **7 tests UI** verts ; `python3 -m compileall -q src` OK ; `npm run build` OK ; `git diff --exit-code -- src/jarvis/web` OK ; `git diff --check` OK ; surface JS contrôlée à 40 noms ; `js_api=None` et `wait_task` absent du pont dans les tests de contrat.
 - Négatifs : les tests couvrent navigation externe et origine non loopback, ouverture de fenêtre, jetons non vérifiés, double confirmation, streaming interrompu, secrets refusés, annulations obsolètes, missions en échec, événements de tâche prématurés, désinstallation non vérifiée, premier lancement incomplet, OCR sans dépendance et raccourci désactivé.
-- Non exécuté : CI GitHub (aucun push), `INSTALLER.bat` sur Windows, contrôle DOM headless après le dernier build UI, validation WebView2/périphériques sur poste réel.
+- Non exécuté dans le cadre de ce rapport : CI GitHub (la branche a été poussée ensuite, sans consultation du résultat), `INSTALLER.bat` sur Windows, contrôle DOM headless après le dernier build UI, validation WebView2/périphériques sur poste réel.
 
 ### Critères d'acceptation
 
-Chantiers 1 à 8 documentés avec état initial, analyse, fichiers, plan, tests positifs/négatifs, critères et limites. Sept commits locaux sur `stabilisation/2026-11-29` : six pendant les chantiers 1 à 7, un pour ce rapport ; aucun push, aucune fusion, aucun déploiement, aucune production lancée. `docs/VALIDATION_WINDOWS.md` reste entièrement non cochée et fait foi pour toute autorisation de publication.
+Chantiers 1 à 8 documentés avec état initial, analyse, fichiers, plan, tests positifs/négatifs, critères et limites. À la clôture du rapport : sept commits locaux sur `stabilisation/2026-11-29` (six pendant les chantiers 1 à 7, un pour ce rapport), aucun push ni fusion. Le 29 novembre 2026, sur autorisation humaine explicite, la branche a été poussée (`3c348dc`) puis fusionnée dans `main` (`9f81960`) ; aucun déploiement ni release n'a été effectué. `docs/VALIDATION_WINDOWS.md` reste entièrement non cochée et fait foi pour toute publication.
 
 ### Rapport de fin
 

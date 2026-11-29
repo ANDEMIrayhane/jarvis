@@ -10,7 +10,7 @@ Cap produit (26 novembre 2026) : faire de Jarvis l'assistant personnel de toute 
 
 ## 2. État au 29 novembre 2026 (stable, non validé sur Windows)
 
-Chantiers 1 à 8 du programme de stabilisation documentés et terminés côté dépôt : surface du pont limitée à 40 fonctions nommées, garde de navigation WebView2 sur l'origine loopback, confirmations par jetons liés à usage unique, mode APERÇU synchronisé avec le pont réel et contrôles de fenêtre réels, garde-fou IA/mémoire (proxy hors ligne, streaming, persistance, secrets), annulations liées et succès vérifiés avant rapport, CI couvrant les deux suites et installation reproductible, rapport final des limites. **192 tests verts Python + 7 tests UI** (`cd ui && npm run test`), `compileall` OK, build UI OK. Aucun push ni déploiement ; la check-list Windows reste entièrement à valider avant publication. Détail, analyses et limites : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md).
+Chantiers 1 à 8 du programme de stabilisation documentés et terminés côté dépôt : surface du pont limitée à 40 fonctions nommées, garde de navigation WebView2 sur l'origine loopback, confirmations par jetons liés à usage unique, mode APERÇU synchronisé avec le pont réel et contrôles de fenêtre réels, garde-fou IA/mémoire (proxy hors ligne, streaming, persistance, secrets), annulations liées et succès vérifiés avant rapport, CI couvrant les deux suites et installation reproductible, rapport final des limites. **192 tests verts Python + 7 tests UI** (`cd ui && npm run test`), `compileall` OK, build UI OK. La branche a été poussée puis fusionnée dans `main` (`9f81960`) sur autorisation explicite du propriétaire ; aucun déploiement ni release n'a été fait. La check-list Windows reste entièrement à valider avant publication. Détail, analyses et limites : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md).
 
 L'état historique suivant est conservé tel quel au 26 novembre 2026.
 
@@ -165,9 +165,11 @@ python -m compileall -q src
 git diff --check
 ```
 
-La CI reproduit ces étapes sur Ubuntu avec Python 3.11 et Node 22. Ne pas pousser ni fusionner `main` sans validation humaine sur le PC Windows cible : les cases sont dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
+La CI reproduit ces étapes sur Ubuntu avec Python 3.11 et Node 22. Ne pas publier ni déployer sans validation humaine sur le PC Windows cible : les cases sont dans [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
 
-**Exception tracée :** le 26 novembre 2026, le propriétaire du dépôt a explicitement demandé la publication de ces phases alors que la check-list Windows n'était pas encore remplie. Cette demande ne vaut pas validation technique : la check-list reste ouverte et l'avertissement ci-dessus reste opposable pour toute publication ultérieure.
+**Exceptions tracées :**
+- Le 26 novembre 2026, le propriétaire du dépôt a explicitement demandé la publication de ces phases alors que la check-list Windows n'était pas encore remplie. Cette demande ne vaut pas validation technique : la check-list reste ouverte et l'avertissement ci-dessus reste opposable pour toute publication ultérieure.
+- Le 29 novembre 2026, le propriétaire a explicitement demandé le push de `stabilisation/2026-11-29` puis sa fusion dans `main` (`3c348dc`, `9f81960`). Cette autorisation couvre uniquement l'intégration Git : elle ne valide ni le poste Windows, ni une release, ni un déploiement.
 
 ## 9. Priorités suivantes
 

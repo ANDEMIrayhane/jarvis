@@ -95,4 +95,4 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 
 ## 6. Critère de publication
 
-La publication n'est autorisée que si **toutes** les cases ci-dessus sont cochées et si un compte rendu daté est joint à la release. Conformément à `CONTEXTE.md`, `main` ne doit pas être poussé ni fusionné avant cette validation humaine.
+La publication n'est autorisée que si **toutes** les cases ci-dessus sont cochées et si un compte rendu daté est joint à la release. Conformément à `CONTEXTE.md`, le push de la branche et sa fusion dans `main` ont été autorisés le 29 novembre 2026, mais cette autorisation ne couvre ni une release ni un déploiement : la validation humaine ci-dessus reste obligatoire.
