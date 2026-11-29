@@ -84,6 +84,7 @@ class DesktopApi:
 
     def __init__(self, settings: Settings | None = None, bus: EventBus | None = None) -> None:
         self._lock = RLock()
+        self._window: Any | None = None
         self._confirmations = ConfirmationRegistry()
         self._bus = bus or EventBus()
         self._tasks = TaskRegistry(bus=self._bus)
@@ -112,6 +113,37 @@ class DesktopApi:
             models_dir=voices_dir or None,
             online=self._settings.online,
         )
+
+    def _attach_window(self, window: Any) -> None:
+        """Associe la fenêtre native, sans l'exposer à JavaScript."""
+        self._window = window
+
+    def window_control(self, action: str = "") -> str:
+        """Minimise, agrandit/restaure ou ferme la fenêtre native.
+
+        Seules ces trois opérations et la fenêtre associée sont acceptées :
+        aucun objet pywebview, aucune méthode arbitraire n'est transmissible
+        depuis le JavaScript.
+        """
+        def operation() -> dict[str, Any]:
+            name = str(action or "").strip().casefold()
+            if name not in {"minimize", "maximize", "close"}:
+                return {"ok": False, "code": "unknown_action", "message": "Contrôle de fenêtre inconnu."}
+            window = self._window
+            if window is None:
+                return {"ok": False, "code": "window_unavailable", "message": "Fenêtre native indisponible."}
+            if name == "minimize":
+                window.minimize()
+            elif name == "maximize":
+                if bool(getattr(window, "maximized", False)):
+                    window.restore()
+                else:
+                    window.maximize()
+            else:
+                window.destroy()
+            return {"ok": True, "action": name}
+
+        return self._call(operation)
 
     @staticmethod
     def _encode(payload: Any) -> str:
@@ -704,6 +736,7 @@ PUBLIC_METHODS: tuple[str, ...] = (
     "mission_cancel",
     "get_tasks",
     "cancel_task",
+    "window_control",
 )
 
 
@@ -837,6 +870,9 @@ def build_bridge(controller: DesktopApi) -> dict[str, Callable[..., str]]:
     def cancel_task(task_id: str = "") -> str:
         return controller.cancel_task(task_id)
 
+    def window_control(action: str = "") -> str:
+        return controller.window_control(action)
+
     functions = (
         send_message,
         confirm_action,
@@ -877,6 +913,7 @@ def build_bridge(controller: DesktopApi) -> dict[str, Callable[..., str]]:
         mission_cancel,
         get_tasks,
         cancel_task,
+        window_control,
     )
     bridge = {function.__name__: function for function in functions}
     if set(bridge) != set(PUBLIC_METHODS):

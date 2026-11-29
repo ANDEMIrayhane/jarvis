@@ -15,7 +15,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react'
-import { callApi, callConfirmedApi, isDemo } from './api'
+import { callApi, callConfirmedApi, hasBridge } from './api'
 import { Conversation } from './components/Conversation'
 import { Globe } from './components/Globe'
 import { FocusSheet, HistorySheet, ModuleSheet, OnboardingSheet, SettingsSheet, ToolsSheet, VisionPip } from './components/Overlays'
@@ -67,6 +67,10 @@ function nowLabel(): string {
 }
 
 export default function App() {
+  // pywebview injecte son API après le chargement du module : l'état est
+  // resynchronisé quand l'événement `pywebviewready` est émis, pour ne jamais
+  // afficher de données d'aperçu comme si elles venaient du pont.
+  const [demo, setDemo] = useState(() => !hasBridge())
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [manifest, setManifest] = useState<ModuleManifest | null>(null)
@@ -147,7 +151,7 @@ export default function App() {
       addMessage('user', text)
       setInput('')
     }
-    if (isDemo) setPresence('think')
+    if (demo) setPresence('think')
     messageId.current += 1
     const placeholderId = messageId.current
     setMessages((current) => [
@@ -176,7 +180,7 @@ export default function App() {
     } else {
       setMessages((current) => current.filter((message) => message.id !== placeholderId))
     }
-    if (isDemo) setPresence('idle')
+    if (demo) setPresence('idle')
     await load(true)
   }
 
@@ -292,6 +296,13 @@ export default function App() {
   }
 
   useEffect(() => {
+    const syncBridge = () => setDemo(!hasBridge())
+    window.addEventListener('pywebviewready', syncBridge)
+    syncBridge()
+    return () => window.removeEventListener('pywebviewready', syncBridge)
+  }, [])
+
+  useEffect(() => {
     void load(true)
     const timer = window.setInterval(async () => {
       const events = await callApi<{ events: BridgeEvent[] }>('get_events')
@@ -358,7 +369,7 @@ export default function App() {
   useEffect(() => {
     if (onboardingChecked.current || !manifest) return
     onboardingChecked.current = true
-    if (!isDemo && manifest.onboarding_done === false) {
+    if (!demo && manifest.onboarding_done === false) {
       setOnboardingOpen(true)
       setModulesOpen(false)
     }
@@ -392,17 +403,12 @@ export default function App() {
     }
     await load(true)
   }
+  // Ces boutons parlent à une seule méthode nommée du pont, qui vérifie
+  // elle-même l'action. Aucune méthode arbitraire n'est devinée côté JS.
   const windowAction = async (action: 'minimize' | 'maximize' | 'close') => {
-    const api = window.pywebview?.api
-    const method = api?.[action] ?? api?.[`window_${action}`]
-    if (!method) {
-      setToast('Contrôle de fenêtre non exposé par le pont pywebview.')
-      return
-    }
-    try {
-      await method()
-    } catch {
-      setToast('Contrôle de fenêtre refusé par l’hôte local.')
+    const result = await callApi<{ ok?: boolean; message?: string }>('window_control', action)
+    if (result?.ok !== true) {
+      setToast(result?.message ?? 'Contrôle de fenêtre indisponible.')
     }
   }
 
@@ -442,7 +448,7 @@ export default function App() {
         <div className="topbar-status">
           <span className={`mode-pill ${online ? 'online' : 'offline'}`}><i />{online ? 'API AUTORISÉE' : 'HORS LIGNE · RÉSEAU LOCAL'}</span>
           <span className="security-pill"><ShieldCheck size={13} /> ISOLÉ</span>
-          {isDemo && <span className="pill demo">APERÇU</span>}
+          {demo && <span className="pill demo">APERÇU</span>}
         </div>
         <div className="topbar-right">
           <span className="clock"><Clock3 size={14} /> {clock}</span>
@@ -456,12 +462,18 @@ export default function App() {
             <ScanEye size={17} />
           </button>
           <button type="button" className="icon-button" onClick={() => { setSettingsOpen(true); void load(true) }} aria-label="Réglages" title="Réglages"><Settings2 size={17} /></button>
-          <span className="window-divider" />
-          <div className="window-controls" aria-label="Contrôles de fenêtre">
-            <button type="button" onClick={() => void windowAction('minimize')} aria-label="Minimiser"><Minus size={14} /></button>
-            <button type="button" onClick={() => void windowAction('maximize')} aria-label="Agrandir"><Square size={11} /></button>
-            <button type="button" className="close" onClick={() => void windowAction('close')} aria-label="Fermer"><X size={14} /></button>
-          </div>
+          {/* En APERÇU, aucun bouton de fenêtre : le navigateur n'a pas de
+              fenêtre native à contrôler et les faux boutons seraient trompeurs. */}
+          {!demo && (
+            <>
+              <span className="window-divider" />
+              <div className="window-controls" aria-label="Contrôles de fenêtre">
+                <button type="button" onClick={() => void windowAction('minimize')} aria-label="Minimiser"><Minus size={14} /></button>
+                <button type="button" onClick={() => void windowAction('maximize')} aria-label="Agrandir"><Square size={11} /></button>
+                <button type="button" className="close" onClick={() => void windowAction('close')} aria-label="Fermer"><X size={14} /></button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 

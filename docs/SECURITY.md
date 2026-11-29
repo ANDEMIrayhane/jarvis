@@ -59,7 +59,7 @@ Depuis la phase 3, une opération longue tourne dans `TaskRegistry` : le pont r�
 
 Toutes les méthodes du pont renvoient un JSON valide. Les erreurs sont structurées et sans traceback. Les états visuels proviennent du `EventBus`; aucune valeur de démonstration n'est affichée comme réelle. Le mode `APERÇU` est explicite quand le pont pywebview est absent.
 
-La fenêtre est créée avec `js_api=None` : aucun objet Python n'est confié à pywebview. La surface est **39 fonctions nommées** enregistrées une par une avec `Window.expose()` (`PUBLIC_METHODS` dans `bridge.py`). Chaque fonction est une fermeture sans `__self__` et sans attribut : `js_bridge_call()` de pywebview 5.4 résout les chemins imbriqués, mais il n'y a aucun chemin à résoudre. Les attributs internes du contrôleur (assistant, modules, mémoire, tasks, hotkey…) sont privés et non exposés. Un test de contrat appelle le vrai `webview.util.js_bridge_call()` et vérifie que `assistant.handle`, `modules.install`, `memory.path.unlink` et `wait_task` sont refusés.
+La fenêtre est créée avec `js_api=None` : aucun objet Python n'est confié à pywebview. La surface est **40 fonctions nommées** enregistrées une par une avec `Window.expose()` (`PUBLIC_METHODS` dans `bridge.py`). Chaque fonction est une fermeture sans `__self__` et sans attribut : `js_bridge_call()` de pywebview 5.4 résout les chemins imbriqués, mais il n'y a aucun chemin à résoudre. Les attributs internes du contrôleur (assistant, modules, mémoire, tasks, hotkey…) sont privés et non exposés. Un test de contrat appelle le vrai `webview.util.js_bridge_call()` et vérifie que `assistant.handle`, `modules.install`, `memory.path.unlink` et `wait_task` sont refusés.
 
 La fenêtre charge le build via le serveur HTTP **loopback intégré** de pywebview (`webview.start(http_server=True)`, les modules ES ne sont pas chargeables depuis `file://`). pywebview 5.4 n'a **pas** d'option `ALLOWED_ORIGINS` : cette clé n'existe pas dans `webview.settings` et toute tentative d'écriture lève `KeyError`. L'isolation est donc assurée par trois mécanismes réels et testés :
 
@@ -67,7 +67,7 @@ La fenêtre charge le build via le serveur HTTP **loopback intégré** de pywebv
 2. un garde installé avant la création de la fenêtre sur `EdgeChrome.on_navigation_start` et `on_new_window_request` : toute cible hors de l'origine exacte `http://127.0.0.1:<port>/` du serveur local est annulée, y compris `file:`, `data:`, `javascript:`, un autre port, un autre hôte ou des identifiants forgés. `about:blank` reste autorisé ; les demandes de nouvelle fenêtre sont soit ramenées sur l'origine, soit refusées. Sous Windows, `webview.start(gui="edgechromium")` est forcé et l'absence du garde/WebView2 fait échouer le démarrage au lieu de replier silencieusement sur MSHTML.
 3. une CSP stricte dans le build (`default-src 'none'`, `script-src 'self'`, `connect-src 'none'`, aucun `file:`, aucun script inline).
 
-Le champ `token` injecté par pywebview dans `window.pywebview.api` n'est **pas** vérifié par `js_bridge_call()` dans la version 5.4 : il ne doit jamais être présenté comme une protection. Les appels du pont sont sérialisés par un `RLock` ; un appel qui ne peut pas l'obtenir répond `busy` plutôt que de bloquer l'interface. `get_events()` reste disponible pour suivre la progression.
+Le champ `token` injecté par pywebview dans `window.pywebview.api` n'est **pas** vérifié par `js_bridge_call()` dans la version 5.4 : il ne doit jamais être présenté comme une protection. Les appels du pont sont sérialisés par un `RLock` ; un appel qui ne peut pas l'obtenir répond `busy` plutôt que de bloquer l'interface. `get_events()` reste disponible pour suivre la progression. Les boutons de fenêtre appellent `window_control(action)`, qui n'accepte que `minimize`, `maximize` et `close` et ne transmet jamais de méthode arbitraire.
 
 ### 2.8 Outils locaux et audit
 
@@ -83,13 +83,14 @@ Le champ `token` injecté par pywebview dans `window.pywebview.api` n'est **pas*
 
 - `tests/test_assistant.py` : confirmations, annulation, shell refusé, mission sans exécution, événements, proposition périmée ou remplacée par un autre tour, `/mission next` sans jeton en mode bureau.
 - `tests/test_providers.py` : fournisseurs distants bloqués hors ligne, clé requise, Ollama distant refusé.
-- `tests/test_bridge.py` : contrat JSON de chaque méthode, erreurs sans traceback, appel unique de sauvegarde de clé, jetons liés/expirés/à usage unique, texte `oui`/`confirmer` refusé par le pont, sérialisation des appels, tâches uniques/progressives/annulables.
-- `tests/test_bridge_surface.py` : contrat exécuté avec le vrai `js_bridge_call()` de pywebview ; seuls les 39 noms autorisés sont atteignables.
+- `tests/test_bridge.py` : contrat JSON de chaque méthode, erreurs sans traceback, appel unique de sauvegarde de clé, jetons liés/expirés/à usage unique, texte `oui`/`confirmer` refusé par le pont, sérialisation des appels, tâches uniques/progressives/annulables, contrôles de fenêtre limités à trois actions.
+- `tests/test_bridge_surface.py` : contrat exécuté avec le vrai `js_bridge_call()` de pywebview ; seuls les 40 noms autorisés sont atteignables.
 - `tests/test_navigation.py` : origine loopback exacte, annulation des navigations externes, refus des nouvelles fenêtres, idempotence du garde.
 - `tests/test_modules.py` : échecs d'installation enregistrés, premier lancement partiel jamais annoncé comme réussi, annulation non créditée comme succès.
 - `tests/test_assistant.py` : exception fournisseur sans réponse inventée ni secret dans les événements.
 - `tests/test_net.py` : loopback réel, redirections revalidées, aucune ouverture de socket hors périmètre.
-- `tests/test_desktop.py` : journal masqué, `js_api=None`, expose nommé, `http_server=True` au démarrage, réglages pywebview existants seulement, refus de démarrer sans WebView2 sous Windows, nettoyage à la fermeture.
+- `tests/test_desktop.py` : journal masqué, `js_api=None`, expose nommé, attachement de la fenêtre, `http_server=True` au démarrage, réglages pywebview existants seulement, refus de démarrer sans WebView2 sous Windows, nettoyage à la fermeture.
+- `ui/tests/api.test.mjs` : le mode APERÇU suit la présence réelle du pont au moment de l'appel, y compris quand pywebview est injecté après le chargement du module ; une méthode absente n'est pas remplacée par une réponse de démonstration.
 - `tests/test_telegram.py` : aucun token dans les journaux d'erreur.
 - `tests/test_core.py` : allowlist, mémoire sans secret, configuration Telegram.
 - `tests/test_modules.py` : installation confirmée, profils cohérents avec `pyproject.toml`.

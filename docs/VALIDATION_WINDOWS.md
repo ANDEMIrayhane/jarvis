@@ -25,7 +25,8 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Aucun message `The system cannot find the batch label specified`.
 - [ ] `[1/4]` à `[4/4]` s'affichent dans l'ordre, puis « Installation terminee ».
 - [ ] `npm ci` réussit sans recours au fallback `npm install`.
-- [ ] Les **147** tests passent à l'étape `[4/4]` (état au 29 novembre 2026 ; le nombre exact doit être relu dans le journal de CI).
+- [ ] Les **150** tests Python passent à l'étape `[4/4]` (état au 29 novembre 2026 ; le nombre exact doit être relu dans le journal de CI).
+- [ ] `cd ui && npm run test` passe (4 tests du pont dynamique, Node ≥ 22).
 
 ## 3. Démarrage et journal
 
@@ -37,7 +38,7 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Aucune violation CSP dans la console de la webview (`default-src 'none'`, `script-src 'self'`, `connect-src 'none'`, aucun `file:`, pas de script inline).
 - [ ] Depuis la console, un lien ou `window.location = "https://exemple.com"` est annulé par le garde de navigation ; la page reste affichée et le journal contient `Navigation refusée`.
 - [ ] Une tentative d'ouverture de nouvelle fenêtre vers un site externe est refusée.
-- [ ] Dans la console du navigateur, `pywebview.api.assistant`, `pywebview.api.modules`, `pywebview.api.wait_task` et `pywebview.api.memory` sont `undefined` ; `Object.keys(pywebview.api)` contient uniquement les 39 noms attendus.
+- [ ] Dans la console du navigateur, `pywebview.api.assistant`, `pywebview.api.modules`, `pywebview.api.wait_task` et `pywebview.api.memory` sont `undefined` ; `Object.keys(pywebview.api)` contient uniquement les 40 noms attendus.
 - [ ] La fermeture de la fenêtre se fait sans traceback dans le journal.
 - [ ] Fermeture pendant une synthèse Piper : le journal reste propre.
 - [ ] Fermeture pendant une capture OCR : le journal reste propre.
@@ -74,6 +75,8 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Navigation clavier complète : modales, boutons, cases à cocher, confirmation en deux temps.
 - [ ] Aucune erreur console dans la webview réelle (pas seulement en Chromium headless).
 - [ ] Aucune donnée inventée affichée comme mesure : l'APERÇU n'apparaît pas dans l'application distribuée.
+- [ ] Les boutons Minimiser / Agrandir / Fermer agissent réellement sur la fenêtre ; en APERÇU ils sont absents.
+- [ ] Le badge APERÇU disparaît dès que `pywebviewready` est émis, sans rechargement manuel.
 
 ## 6. Critère de publication
 

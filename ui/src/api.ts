@@ -8,7 +8,15 @@ declare global {
   }
 }
 
-export const isDemo = typeof window !== 'undefined' && !window.pywebview
+/** Vrai seulement si le pont est réellement présent *au moment de l'appel*.
+
+pywebview injecte `window.pywebview` et déclenche `pywebviewready` après le
+chargement du module : une constante calculée à l'import resterait bloquée sur
+l'APERÇU et renverrait des réponses fictives alors que le pont est connecté.
+*/
+export function hasBridge(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.pywebview?.api)
+}
 
 const demoState = {
   presence: 'idle' as const,
@@ -68,6 +76,8 @@ function demoResponse(name: string, args: unknown[]): ApiResponse {
     case 'cancel_task':
     case 'wait_task':
       return { ok: false, code: 'demo_only', message: 'Suivi de tâches désactivé dans l’aperçu.' }
+    case 'window_control':
+      return { ok: false, code: 'demo_only', message: 'Contrôle de fenêtre indisponible dans l’aperçu.' }
     case 'request_confirmation':
       return { ok: true, token: 'aperçu', action: String(args[0] ?? ''), target: String(args[1] ?? '') }
     case 'get_modules':
@@ -168,7 +178,7 @@ export async function callApi<T extends ApiResponse = ApiResponse>(
   name: string,
   ...args: unknown[]
 ): Promise<T | null> {
-  if (isDemo) return demoResponse(name, args) as T
+  if (!hasBridge()) return demoResponse(name, args) as T
   const method = window.pywebview?.api?.[name]
   if (!method) return bridgeError(`Méthode « ${name} » absente du pont local.`) as T
   try {

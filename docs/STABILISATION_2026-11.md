@@ -43,7 +43,7 @@ Ce document suit les huit chantiers dans l'ordre imposé. Chaque chantier est cl
 
 ### Critères d'acceptation
 
-Surface réduite de 853 à 39 noms, contrat vérifié avec le vrai `js_bridge_call()` de pywebview 5.4 (pas un faux), aucun objet Python transmis, erreur explicite au lieu d'un repli silencieux.
+Surface réduite de 853 à 39 noms à l'issue du chantier (40 après l'ajout contrôlé de `window_control` au Chantier 4), contrat vérifié avec le vrai `js_bridge_call()` de pywebview 5.4 (pas un faux), aucun objet Python transmis, erreur explicite au lieu d'un repli silencieux.
 
 ### Limites
 
@@ -131,13 +131,51 @@ Le bot Telegram garde la confirmation textuelle pour les utilisateurs autorisés
 
 ---
 
-## Chantiers 4 à 8
+## Chantier 4 — Interface (APERÇU dynamique et contrôles de fenêtre)
+
+### État initial
+
+`ui/src/api.ts` définissait `export const isDemo = !window.pywebview` au chargement du module. pywebview injecte son API et émet `pywebviewready` **après** ce chargement (`webview/js/finish.js`) : l'interface pouvait donc rester en APERÇU alors que le pont était connecté, et `callApi()` renvoyait des réponses de démonstration à la place du backend. Par ailleurs, les trois boutons de la barre de titre appelaient `api.minimize`, `api.window_minimize` ou equivalents, méthodes absentes de la surface : ils affichaient une erreur « Contrôle de fenêtre non exposé ».
+
+### Analyse
+
+- La présence du pont doit être évaluée **au moment de l'appel**, pas à l'import, sinon des données fictives risquent d'être prises pour des mesures réelles.
+- Les contrôles de fenêtre doivent passer par une seule méthode de pont validée côté Python ; deviner un nom de méthode côté JavaScript recrée une surface dynamique non maîtrisée.
+- pywebview 5.4 fournit `Window.minimize()`, `maximize()`, `restore()`, `destroy()`, mais aucune API JavaScript native.
+
+### Fichiers
+
+`ui/src/api.ts`, `ui/src/App.tsx`, `ui/package.json`, `ui/tests/api.test.mjs` (nouveau), `src/jarvis/bridge.py`, `src/jarvis/desktop.py`, `tests/test_bridge.py`, `tests/test_desktop.py`, `tests/test_architecture.py`, build régénéré.
+
+### Plan
+
+1. Remplacer la constante `isDemo` par `hasBridge()` ; `callApi()` teste le pont à chaque appel.
+2. Dans `App.tsx`, état `demo` resynchronisé sur l'événement `pywebviewready` ; masquer les boutons de fenêtre en APERÇU.
+3. Ajouter `window_control(action)` à `DesktopApi` avec allowlist de trois actions, attacher la fenêtre via `_attach_window()` (privé, non exposé), puis exposer la 40e fonction nommée.
+4. Ajouter une suite `node --test` sur le vrai module TypeScript pour couvrir l'injection tardive du pont.
+
+### Tests
+
+- Positifs : pont présent dès l'import ; pont injecté après l'import ; `minimize`/`maximize`/`restore`/`close` transactionnels ; `pywebviewready` déclaré dans l'application ; APERÇU explicite sans pont.
+- Négatifs : méthode absente du pont → `bridge_error`, jamais une réponse de démonstration ; action de fenêtre inconnue → `unknown_action` ; aucune fenêtre attachée → `window_unavailable` ; une classe factice qui lève sur tout attribut interdit vérifie qu'aucune méthode arbitraire n'est appelée ; plus de constante `isDemo` dans le code source.
+
+### Critères d'acceptation
+
+Aucune donnée d'aperçu servie quand le pont est présent, y compris après une injection tardive ; 150 tests Python + 4 tests UI verts ; `tsc --noEmit` et build Vite OK ; surface portée de 39 à 40 noms explicitement.
+
+### Limites
+
+Les tests Node utilisent un `window` factice : ils prouvent la logique de `callApi`, pas l'injection réelle de WebView2. Le bouton « Agrandir » se base sur l'attribut `maximized` de pywebview, qui peut se désynchroniser si l'utilisateur agrandit via la barre de titre native : à observer pendant la validation Windows.
+
+---
+
+## Chantiers 5 à 8
 
 À remplir au fur et à mesure, sans anticiper un résultat non mesuré.
 
 | Chantier | Sujet | État |
 |---|---|---|
-|4|Interface : mode APERÇU dynamique et contrôles de fenêtre|À faire|
+|5|IA et mémoire : fournisseurs, streaming, faits|À faire|
 |5|IA et mémoire : fournisseurs, streaming, faits|À faire|
 |6|Capacités : modules, outils, missions|À faire|
 |7|Intégration : CI, build reproductible, scripts Windows|À faire|

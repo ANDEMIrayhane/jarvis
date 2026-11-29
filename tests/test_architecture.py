@@ -58,6 +58,19 @@ def test_no_secret_is_committed():
             assert marker not in content, path
 
 
+def test_demo_mode_follows_the_real_bridge():
+    """L'APERÇU ne doit jamais être figé au chargement du module."""
+    root = Path(__file__).resolve().parents[1]
+    api = (root / "ui" / "src" / "api.ts").read_text(encoding="utf-8")
+    app = (root / "ui" / "src" / "App.tsx").read_text(encoding="utf-8")
+    assert "export const isDemo" not in api
+    assert "export function hasBridge()" in api
+    assert "if (!hasBridge()) return demoResponse" in api
+    assert "pywebviewready" in app
+    assert "window_control" in app
+    assert "api?.[action]" not in app
+
+
 def test_built_ui_has_no_fake_counters():
     root = Path(__file__).resolve().parents[1]
     index = (root / "src" / "jarvis" / "web" / "index.html").read_text(encoding="utf-8")

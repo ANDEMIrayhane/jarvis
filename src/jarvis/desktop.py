@@ -123,6 +123,7 @@ def _open_window() -> None:
         "confirm_close": True,
     }
     window = webview.create_window(**window_kwargs)
+    api._attach_window(window)
     try:
         window.expose(*bridge.values())
     except AttributeError as exc:

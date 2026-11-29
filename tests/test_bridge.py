@@ -46,6 +46,8 @@ BRIDGE_METHODS = (
     "get_tasks",
     "cancel_task",
     "wait_task",
+    "confirm_action",
+    "window_control",
 )
 
 
@@ -74,6 +76,8 @@ def test_every_bridge_method_returns_valid_json(settings):
         "set_vad": (True,),
         "tool_action": ("task_list",),
         "tool_undo": ("inconnu:0",),
+        "confirm_action": ("shutdown", "jeton-inexistant"),
+        "window_control": ("",),
     }
     for name in BRIDGE_METHODS:
         result = decode(getattr(api, name)(*arguments.get(name, ())))
@@ -299,6 +303,39 @@ def test_confirm_action_consumes_a_single_use_bound_token(settings, monkeypatch)
     assert decode(api.confirm_action("shutdown", token))["ok"] is True
     assert decode(api.confirm_action("shutdown", token))["code"] == "confirmation_required"
     assert executed == ["shutdown"]
+
+
+def test_window_control_accepts_only_the_three_native_actions(settings):
+    calls = []
+    window = SimpleNamespace(
+        maximized=False,
+        minimize=lambda: calls.append("minimize"),
+        maximize=lambda: calls.append("maximize"),
+        restore=lambda: calls.append("restore"),
+        destroy=lambda: calls.append("close"),
+    )
+    api = DesktopApi(settings)
+    assert decode(api.window_control("minimize"))["code"] == "window_unavailable"
+    api._attach_window(window)
+    assert decode(api.window_control(""))["code"] == "unknown_action"
+    assert decode(api.window_control("unknown"))["code"] == "unknown_action"
+    assert decode(api.window_control("MINIMIZE"))["ok"] is True
+    assert decode(api.window_control("maximize"))["ok"] is True
+    window.maximized = True
+    assert decode(api.window_control("maximize"))["ok"] is True
+    assert decode(api.window_control("close"))["ok"] is True
+    assert calls == ["minimize", "maximize", "restore", "close"]
+
+
+def test_window_control_never_forwards_an_arbitrary_method(settings):
+    class FakeWindow:
+        def __getattr__(self, name):
+            raise AssertionError(f"méthode non autorisée appelée : {name}")
+
+    api = DesktopApi(settings)
+    api._attach_window(FakeWindow())
+    for action in ("destroy", "assistant.handle", "memory.path.unlink", "gui"):
+        assert decode(api.window_control(action))["code"] == "unknown_action"
 
 
 def test_cancelled_task_is_not_reported_as_success(settings, monkeypatch):

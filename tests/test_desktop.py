@@ -62,9 +62,18 @@ def test_window_exposes_only_named_functions_and_uses_the_http_server(monkeypatc
     started: dict[str, object] = {}
     stopped: list[str] = []
 
+    instances: list[object] = []
+
     class FakeApi:
+        def __init__(self):
+            self.attached = []
+            instances.append(self)
+
         def __getattr__(self, name):
             return lambda *args, **kwargs: "{}"
+
+        def _attach_window(self, window):
+            self.attached.append(window)
 
         def shutdown(self):
             stopped.append("shutdown")
@@ -108,6 +117,8 @@ def test_window_exposes_only_named_functions_and_uses_the_http_server(monkeypatc
     assert "http_server" not in captured
     assert started["http_server"] is True
     assert set(exposed) == set(PUBLIC_METHODS)
+    assert "window_control" in exposed
+    assert instances[0].attached == [holder["window"]]  # type: ignore[attr-defined]
     assert fake_webview.settings["ALLOW_DOWNLOADS"] is False
     assert fake_webview.settings["ALLOW_FILE_URLS"] is False
     assert fake_webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] is True
