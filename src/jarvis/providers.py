@@ -16,6 +16,7 @@ from urllib.error import HTTPError, URLError
 from .config import Settings
 from .credentials import CredentialStore
 from .events import EventBus
+from .models import ModelCatalog
 from .net import is_loopback, urlopen_allowed
 
 SUPPORTED = ("ollama", "openrouter", "anthropic", "gemini")
@@ -50,13 +51,19 @@ class ProviderRouter:
         self.credentials = credentials or CredentialStore()
         self.bus = bus
         self.on_token: Callable[[str], None] | None = None
+        self.on_error: Callable[[str], None] | None = None
 
     def configure(self, name: str, model: str | None = None, online: bool | None = None) -> None:
         if name not in SUPPORTED:
             raise ValueError(f"Fournisseur inconnu : {name}")
+        candidate = (model or self.config.model).strip() or self.config.model
+        # Le modèle est interpolé dans une URL (Gemini) : la même validation
+        # que `set_model()` doit s'appliquer à toutes les entrées.
+        if not ModelCatalog.is_valid(candidate):
+            raise ValueError("Nom de modèle invalide")
         self.config = ProviderConfig(
             name=name,
-            model=(model or self.config.model).strip() or self.config.model,
+            model=candidate,
             base_url=self.config.base_url,
             online=self.config.online if online is None else bool(online),
         )
@@ -112,6 +119,8 @@ class ProviderRouter:
     def _warn(self, code: str, message: str) -> None:
         if self.bus:
             self.bus.emit("provider:error", code=code, message=message)
+        if self.on_error:
+            self.on_error(code)
 
     @staticmethod
     def _post(
@@ -182,13 +191,18 @@ class ProviderRouter:
                     piece = ((chunk.get("message") or {}).get("content") or "")
                     if isinstance(piece, str) and piece:
                         collected.append(piece)
-                        on_token(piece)
+                        try:
+                            on_token(piece)
+                        except Exception:
+                            self._warn("stream_callback_failed", "Diffusion interrompue avant la fin.")
+                            return None
                     if chunk.get("done"):
                         break
         except (URLError, HTTPError, TimeoutError, OSError):
-            if not collected:
-                self._warn("ollama_unavailable", "Ollama n'est pas joignable en local.")
-                return None
+            # Même après quelques tokens, une réponse tronquée n'est pas une
+            # réponse : aucun texte partiel ne doit être présenté comme complet.
+            self._warn("ollama_stream_failed", "Le flux local a été interrompu avant la fin.")
+            return None
         answer = "".join(collected).strip()
         return answer or None
 

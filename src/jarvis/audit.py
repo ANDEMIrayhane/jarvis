@@ -18,7 +18,10 @@ from typing import Any
 _SECRET_PATTERNS = (
     re.compile(r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*\S+"),
     re.compile(r"(?i)bearer\s+\S+"),
-    re.compile(r"\b(?:sk-" + "ant-|sk-" + "or-)[A-Za-z0-9_-]+"),
+    re.compile(r"\bsk-(?:ant|or|proj)-[A-Za-z0-9_-]+"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
 )
 MAX_ENTRIES = 500
 

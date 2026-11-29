@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import logging
 import re
 from time import monotonic
+from typing import Callable
 
 from .actions import CATALOG, SafeActionExecutor
 from .audit import AuditLog
@@ -95,7 +96,8 @@ class JarvisAssistant:
         tools: LocalTools | None = None,
         missions: MissionRunner | None = None,
         confirmations: ConfirmationRegistry | None = None,
-        allow_text_confirmation: bool = True,
+        allow_text_confirmation: bool = False,
+        on_mode_change: Callable[[bool], None] | None = None,
     ) -> None:
         self.settings = settings or Settings.from_env()
         self.bus = bus or EventBus()
@@ -107,6 +109,14 @@ class JarvisAssistant:
         self.audit = audit or AuditLog(data_dir / "audit.jsonl")
         self.tools = tools or LocalTools(data_dir)
         self.providers = providers or ProviderRouter(self.settings, bus=self.bus)
+        self.on_mode_change = on_mode_change
+        # Une préférence persistée est appliquée au démarrage, quel que soit
+        # le routeur fourni : sinon `/mode online`, annoncé comme persistant,
+        # serait oublié au redémarrage. Le callback n'est pas appelé ici : le
+        # pont n'a pas encore attaché son catalogue de modèles.
+        stored = self.memory.get_preference("mode")
+        if stored in {"online", "offline"}:
+            self.providers.set_online(stored == "online")
         self.planner = TaskPlanner()
         self.missions = missions or MissionRunner(self.tools, self.audit, bus=self.bus)
         self.speaker = speaker or PiperSpeaker(self.settings.piper_model, bus=self.bus)
@@ -301,11 +311,8 @@ class JarvisAssistant:
             self._discard_pending()
 
         if command and command.intent == "mode":
-            online = command.action == "online"
-            self.providers.set_online(online)
-            self.memory.set_preference("mode", command.action)
-            self.audit.record("mode_changed", command.action)
-            return self._reply(f"Mode {command.action} activé.", "success")
+            mode = self._apply_mode(command.action == "online")
+            return self._reply(f"Mode {mode} activé.", "success")
 
         if command and command.intent == "error":
             return self._reply(command.text, "error")
@@ -379,14 +386,15 @@ class JarvisAssistant:
 
         self.bus.emit("presence", value="think")
         self.providers.on_token = lambda piece: self.bus.emit("assistant:token", text=piece)
+        provider_errors: list[str] = []
+        self.providers.on_error = provider_errors.append
         answer: str | None = None
-        provider_error = False
         try:
             answer = self.providers.ask(value, SYSTEM_PROMPT)
         except Exception as exc:
             # Sans initialisation, toute erreur fournisseur levait une
             # UnboundLocalError et l'UI n'apprenait jamais la fin de la réponse.
-            provider_error = True
+            provider_errors.append("provider_exception")
             LOG.error("Fournisseur indisponible : %s", type(exc).__name__)
             self.audit.record("provider_error", type(exc).__name__, ok=False)
             self.bus.emit(
@@ -396,11 +404,12 @@ class JarvisAssistant:
             )
         finally:
             self.providers.on_token = None
+            self.providers.on_error = None
             self.bus.emit("presence", value="idle")
             self.bus.emit("assistant:done", ok=bool(answer))
-        if provider_error:
+        if provider_errors:
             return self._reply(
-                "Le fournisseur IA a échoué. Réessaie ou utilise les outils locaux.", "error"
+                "Le fournisseur IA n'a pas pu répondre. Aucune réponse n'a été inventée.", "error"
             )
         if answer:
             return self._reply(answer)
@@ -409,12 +418,17 @@ class JarvisAssistant:
             "muted",
         )
 
-    def set_mode(self, online: bool) -> str:
+    def _apply_mode(self, online: bool) -> str:
         mode = "online" if online else "offline"
         self.providers.set_online(online)
         self.memory.set_preference("mode", mode)
         self.audit.record("mode_changed", mode)
+        if self.on_mode_change:
+            self.on_mode_change(online)
         return mode
+
+    def set_mode(self, online: bool) -> str:
+        return self._apply_mode(online)
 
     def snapshot(self) -> dict[str, object]:
         return {

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -34,13 +35,16 @@ class ModelCatalog:
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.models_dir = Path(models_dir) if models_dir else None
-        self.online = online
+        self.online = bool(online)
+        self.disabled = os.getenv("JARVIS_DISABLE_OLLAMA", "").casefold() in {"1", "true", "yes"}
 
     @staticmethod
     def is_valid(model: str) -> bool:
         return bool(_MODEL_NAME.fullmatch(str(model or "").strip()))
 
     def _allowed(self) -> bool:
+        if self.disabled:
+            return False
         return self.online or is_loopback(self.base_url)
 
     def ollama_models(self) -> list[str]:
@@ -86,6 +90,12 @@ class ModelCatalog:
                 "code": "confirmation_required",
                 "message": f"Confirme le téléchargement du modèle « {name} ».",
             }
+        if self.disabled:
+            return {
+                "ok": False,
+                "code": "ollama_disabled",
+                "message": "Ollama est désactivé par la configuration.",
+            }
         if not self._allowed():
             return {
                 "ok": False,
@@ -101,15 +111,31 @@ class ModelCatalog:
                 timeout=600,
                 allow_remote=self.online,
             ) as response:
-                response.read()
+                raw = response.read().decode("utf-8", errors="ignore")
         except (URLError, HTTPError, TimeoutError, OSError):
             return {
                 "ok": False,
                 "code": "download_failed",
                 "message": "Ollama n'a pas pu télécharger ce modèle. Vérifie ta connexion.",
             }
+        try:
+            answer = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            answer = {}
+        if not isinstance(answer, dict) or answer.get("error"):
+            return {
+                "ok": False,
+                "code": "download_failed",
+                "message": "Ollama a signalé un échec de téléchargement. Aucun modèle n'est annoncé prêt.",
+            }
+        if name not in self.ollama_models():
+            return {
+                "ok": False,
+                "code": "download_unverified",
+                "message": "Le téléchargement n'a pas pu être vérifié : le modèle n'apparaît pas dans le catalogue local.",
+            }
         return {
             "ok": True,
             "code": "downloaded",
-            "message": f"Modèle « {name} » installé. Il restera disponible hors ligne.",
+            "message": f"Modèle « {name} » installé et vérifié. Il restera disponible hors ligne.",
         }

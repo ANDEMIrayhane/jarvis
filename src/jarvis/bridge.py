@@ -22,6 +22,7 @@ Trois garde-fous structurent ce pont :
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from functools import wraps
 import json
@@ -96,6 +97,7 @@ class DesktopApi:
             # Le texte arrive du pont JS : il ne peut pas prouver un geste
             # humain. Les actions passent par confirm_action(action, jeton).
             allow_text_confirmation=False,
+            on_mode_change=self._sync_model_mode,
         )
         self._monitor = SystemMonitor()
         self._vision = ScreenVision(bus=self._bus)
@@ -113,6 +115,14 @@ class DesktopApi:
             models_dir=voices_dir or None,
             online=self._settings.online,
         )
+        # Une préférence de mode persistée peut contredire l'environnement :
+        # le catalogue suit le routeur, pas les variables d'environnement.
+        self._sync_model_mode(self._assistant.providers.config.online)
+
+    def _sync_model_mode(self, online: bool) -> None:
+        """Applique le mode au catalogue de modèles, pas seulement au routeur."""
+        self._settings = replace(self._settings, online=bool(online))
+        self._models.online = bool(online)
 
     def _attach_window(self, window: Any) -> None:
         """Associe la fenêtre native, sans l'exposer à JavaScript."""
@@ -385,7 +395,10 @@ class DesktopApi:
     @serialized
     def configure_provider(self, provider: str, model: str, online: bool) -> str:
         def operation() -> dict[str, Any]:
+            if not ModelCatalog.is_valid(model):
+                return {"ok": False, "code": "invalid_model", "message": "Nom de modèle invalide."}
             self._assistant.providers.configure(provider, model, online)
+            self._sync_model_mode(bool(online))
             return {"ok": True, **self._assistant.providers.status()}
 
         return self._call(operation)

@@ -169,14 +169,64 @@ Les tests Node utilisent un `window` factice : ils prouvent la logique de `callA
 
 ---
 
-## Chantiers 5 à 8
+## Chantier 5 — IA et mémoire (fournisseurs, streaming, faits)
+
+### État initial
+
+L'audit en lecture seule a relevé sept défauts vérifiables et deux fonctionnalités partielles :
+
+- `net.py` construisait son ouvreur avec `request.build_opener(GuardedRedirect(...))`, qui conserve le `ProxyHandler` par défaut : avec `http_proxy` positionné, une requête vers `127.0.0.1` passait par le proxy alors que le contrôle d'URL disait « loopback seulement ».
+- `/mode offline` ne changeait que `ProviderRouter` ; `DesktopApi` continuait à construire `ModelCatalog(online=self._settings.online)` depuis les variables d'environnement, donc la liste et le téléchargement de modèles distants restaient possibles.
+- `_ollama_stream` avalait une exception survenue après l'émission de tokens et renvoyait le texte collecté comme réponse complète.
+- `MemoryStore` modifiait ses données en RAM avant l'écriture : un disque plein laissait le fait affiché dans le tableau de bord jusqu'au redémarrage. Son filtre ne refusait que des mots-clés (`token`, `secret`, …) et acceptait des clés réelles comme `sk-proj-…`.
+- `configure_provider()` validait le fournisseur mais pas le nom du modèle, interpolé brut dans l'URL Gemini, contrairement à `set_model()`.
+- La préférence de mode était écrite par `/mode` mais jamais relue.
+- `JARVIS_DISABLE_OLLAMA` était respecté par le routeur mais ignoré par le catalogue de modèles.
+- Côté interface, les tokens étaient ajoutés à la dernière bulle `streaming`, pas à la plus ancienne : deux envois rapides pouvaient mélanger les réponses.
+- Les faits mémorisés n'étaient injectés nulle part dans le prompt (fonctionnalité partielle), et `keyring` reste une dépendance optionnelle sans code d'erreur distinct (dépendance manquante).
+
+### Analyse
+
+- Une cible loopback vérifiée sur l'URL ne garantit pas un transport local : en mode hors ligne, aucun `ProxyHandler` ne doit être installé.
+- Le mode est une propriété globale : routeur **et** catalogue doivent suivre la même valeur, y compris après restauration d'une préférence persistée.
+- Des tokens déjà diffusés ne transforment pas une flux interrompu en réponse : `ask()` doit renvoyer `None`, émettre `provider:error` et l'assistant doit répondre en erreur.
+- Une écriture mémoire n'est publiable qu'après persistance réussie ; le filtre de secrets doit reconnaître des formats de clés, pas seulement des mots.
+- Le pont sérialise `send_message` : les tokens d'une réponse appartiennent à la plus ancienne bulle encore en flux.
+
+### Fichiers
+
+`src/jarvis/net.py`, `providers.py`, `assistant.py`, `memory.py`, `models.py`, `audit.py`, `config.py`, `bridge.py`, `ui/src/stream.ts` (nouveau), `ui/src/App.tsx`, build régénéré ; tests `test_net.py`, `test_providers.py`, `test_assistant.py`, `test_bridge.py`, `test_core.py`, `test_models.py` (nouveau), `ui/tests/stream.test.mjs` (nouveau).
+
+### Plan
+
+1. Installer explicitement `ProxyHandler({})` hors ligne ; laisser le comportement par défaut en ligne.
+2. Valider le nom de modèle sur les deux chemins d'entrée ; faire remonter les avertissements du routeur à l'assistant via `on_error`.
+3. Appliquer le mode au catalogue depuis le pont et au démarrage depuis la préférence persistée ; respecter `JARVIS_DISABLE_OLLAMA` dans le catalogue ; vérifier le corps de `/api/pull` puis la présence du modèle avant d'annoncer un téléchargement réussi.
+4. Réécrire la mémoire en copie avec publication après `_save()` réussi, verrou partagé par fichier, temporaire unique, filtre de formats de secrets et plafond appliqué au chargement.
+5. Remplacer le défaut `allow_text_confirmation=True` par `False` pour tout usage hors pont.
+6. Extraire `appendToken()` côté interface et cibler la plus ancienne bulle en flux.
+
+### Tests
+
+- Positifs : téléchargement vérifié par `/api/tags` ; modèle valide accepté ; réponse complète inchangée ; préférence de mode relue au démarrage ; faits ordinaires mémorisés ; attribution des tokens à la première bulle.
+- Négatifs : aucun proxy installé hors ligne (et proxy par défaut conservé en ligne) ; flux interrompu ou callback de token défaillant → `None` + `provider:error` + `assistant:done.ok=False` + réponse d'erreur ; nom de modèle avec `?`, `#`, `/`, `@` refusé ; échec d'écriture mémoire sans mutation ; clés `sk-proj-`, `sk-or-`, `ghp_`, `AKIA`, JWT et clé privée refusées par la mémoire et masquées dans l'audit ; `JARVIS_DISABLE_OLLAMA` sans aucune requête réseau ; base distante bloquée hors ligne ; corps `/api/pull` en erreur non annoncé comme installé ; confirmation texte refusée par défaut hors pont.
+
+### Critères d'acceptation
+
+176 tests Python + 7 tests UI verts ; `tsc --noEmit` et build Vite OK ; `compileall` OK ; aucun téléchargement ni appel distant annoncé sans vérification ; aucune réponse tronquée présentée comme complète.
+
+### Limites
+
+Aucun test ne prouve le comportement réel d'un proxy Windows : le test vérifie la liste des handlers installés. L'injection des faits dans le prompt n'est pas implémentée : la mémoire reste un affichage local, pas une consigne donnée au modèle ; l'ajouter sans délimitation et contrôle explicites serait une nouvelle fonctionnalité, pas une stabilisation. Le coffre `keyring` reste optionnel : sans l'extra `secrets`, l'enregistrement de clé échoue avec un message générique.
+
+---
+
+## Chantiers 6 à 8
 
 À remplir au fur et à mesure, sans anticiper un résultat non mesuré.
 
 | Chantier | Sujet | État |
 |---|---|---|
-|5|IA et mémoire : fournisseurs, streaming, faits|À faire|
-|5|IA et mémoire : fournisseurs, streaming, faits|À faire|
 |6|Capacités : modules, outils, missions|À faire|
 |7|Intégration : CI, build reproductible, scripts Windows|À faire|
 |8|Validation finale et bilan|À faire|

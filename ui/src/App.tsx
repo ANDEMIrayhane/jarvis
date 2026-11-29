@@ -43,6 +43,7 @@ import type {
   Reply,
   ToolsInfo,
 } from './types'
+import { appendToken } from './stream'
 
 const DETAILS: Record<Presence, { label: string; detail: string }> = {
   idle: { label: 'Le noyau est en veille', detail: 'Je réponds aux commandes texte et je reste local.' },
@@ -313,13 +314,7 @@ export default function App() {
         if (event.kind === 'presence' && event.value && typeof event.value === 'string') setPresence(event.value as Presence)
         if (event.kind === 'provider:error' && event.message) setToast(event.message)
         if (event.kind === 'assistant:token' && typeof event.text === 'string' && event.text) {
-          setMessages((current) =>
-            current.map((message, index) =>
-              index === current.length - 1 && message.role === 'jarvis' && message.streaming
-                ? { ...message, text: message.text + event.text }
-                : message,
-            ),
-          )
+          setMessages((current) => appendToken(current, event.text as string))
         }
         if (event.kind === 'assistant:done') setPresence('idle')
         if (typeof event.task_id === 'string' && event.kind.startsWith('task:')) {

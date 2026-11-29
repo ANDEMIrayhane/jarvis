@@ -25,8 +25,8 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Aucun message `The system cannot find the batch label specified`.
 - [ ] `[1/4]` à `[4/4]` s'affichent dans l'ordre, puis « Installation terminee ».
 - [ ] `npm ci` réussit sans recours au fallback `npm install`.
-- [ ] Les **150** tests Python passent à l'étape `[4/4]` (état au 29 novembre 2026 ; le nombre exact doit être relu dans le journal de CI).
-- [ ] `cd ui && npm run test` passe (4 tests du pont dynamique, Node ≥ 22).
+- [ ] Les **176** tests Python passent à l'étape `[4/4]` (état au 29 novembre 2026 ; le nombre exact doit être relu dans le journal de CI).
+- [ ] `cd ui && npm run test` passe (7 tests Node : pont dynamique et attribution des tokens, Node ≥ 22).
 
 ## 3. Démarrage et journal
 
@@ -53,6 +53,12 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] `keyring` : clé enregistrée, masquée dans l'interface, retrouvée après redémarrage.
 - [ ] OCR : désactivé par défaut, activation explicite, Tesseract avec données `fra`, arrêt effectif.
 - [ ] Ollama local : réponse en flux, état du globe cohérent, aucune adresse distante acceptée hors ligne.
+- [ ] Avec `http_proxy` défini dans l'environnement Windows, `/mode offline` continue d'atteindre Ollama sur `127.0.0.1` sans passer par le proxy (vérifier le journal du proxy).
+- [ ] `/mode online` puis redémarrage : le mode est conservé et le catalogue de modèles suit le même état que le routeur.
+- [ ] Un flux interrompu après les premiers mots affiche une erreur, jamais une réponse tronquée présentée comme terminée.
+- [ ] Un téléchargement de modèle qui échoue côté Ollama n'ajoute pas le modèle au catalogue et n'écrit pas `model_downloaded` dans l'audit.
+- [ ] Avec `JARVIS_DISABLE_OLLAMA=1`, la liste des modèles est vide et aucun téléchargement n'est tenté.
+- [ ] Deux envois rapides : les tokens de la première réponse restent dans la première bulle.
 - [ ] Assistant de premier lancement : sélection confirmée, modules vérifiés, rejouable depuis MODULES.
 - [ ] Un double-clic sur « Confirmer l'étape » n'exécute qu'une seule étape (jeton à usage unique).
 - [ ] Écrire « oui » ou « confirmer » dans la conversation après une proposition **n'exécute rien** : le bouton « Confirmer » est obligatoire.

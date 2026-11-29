@@ -10,6 +10,7 @@ serveur distant.
 from __future__ import annotations
 
 from ipaddress import ip_address
+from typing import Any
 from urllib import request
 from urllib.error import URLError
 from urllib.parse import urlparse
@@ -77,7 +78,14 @@ def urlopen_allowed(
     """Ouvre une URL en appliquant la même politique à la cible et aux sauts."""
     if not _allowed(url, allow_remote):
         raise URLError("Adresse refusée : cible hors du périmètre autorisé.")
-    opener = request.build_opener(GuardedRedirect(allow_remote))
+    handlers: list[Any] = []
+    if not allow_remote:
+        # Un ProxyHandler par défaut envoie même 127.0.0.1 au proxy HTTP de
+        # l'environnement : le contrôle d'URL serait alors contourné. En mode
+        # hors ligne, aucun proxy n'est installé.
+        handlers.append(request.ProxyHandler({}))
+    handlers.append(GuardedRedirect(allow_remote))
+    opener = request.build_opener(*handlers)
     req = request.Request(
         url,
         data=data,

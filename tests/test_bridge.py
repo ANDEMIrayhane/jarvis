@@ -352,3 +352,53 @@ def test_cancelled_task_is_not_reported_as_success(settings, monkeypatch):
     final = decode(api.wait_task(started["task_id"]))
     assert final["status"] == "cancelled"
     assert final["result"]["ok"] is False
+
+
+def test_mode_switch_also_updates_the_model_catalog(settings):
+    api = DesktopApi(settings)
+    assert api._models.online is False
+    assert decode(api.set_mode(True))["mode"] == "online"
+    assert api._models.online is True
+    assert decode(api.set_mode(False))["mode"] == "offline"
+    assert api._models.online is False
+
+
+def test_offline_mode_blocks_remote_model_catalog_and_download(settings):
+    api = DesktopApi(settings)
+    api._models.base_url = "https://ollama.example.test"
+    assert decode(api.set_mode(True))["mode"] == "online"
+    assert decode(api.set_mode(False))["mode"] == "offline"
+    assert decode(api.get_models())["ollama"] == []
+    token = _token(api, "pull_model", "qwen2.5:3b")
+    started = decode(api.pull_model("qwen2.5:3b", token))
+    final = decode(api.wait_task(started["task_id"]))
+    assert final["result"]["code"] == "remote_blocked"
+    assert api._assistant.providers.config.model == settings.model
+
+
+def test_configure_provider_refuses_url_characters(settings):
+    api = DesktopApi(settings)
+    result = decode(api.configure_provider("gemini", "x?a=1#", True))
+    assert result["code"] == "invalid_model"
+    assert api._assistant.providers.config.model == settings.model
+
+
+def test_failed_download_body_is_not_announced_as_installed(settings, monkeypatch):
+    api = DesktopApi(settings)
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b'{"error":"modele introuvable"}'
+
+    monkeypatch.setattr("jarvis.models.urlopen_allowed", lambda *a, **k: Response())
+    token = _token(api, "pull_model", "qwen2.5:3b")
+    started = decode(api.pull_model("qwen2.5:3b", token))
+    final = decode(api.wait_task(started["task_id"]))
+    assert final["result"]["code"] == "download_failed"
+    assert api._assistant.providers.config.model == settings.model

@@ -6,9 +6,13 @@ Toutes les valeurs sensibles viennent de l'environnement ou du coffre
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
+
+
+def default_memory_file() -> Path:
+    return Path(os.getenv("APPDATA", str(Path.home()))) / "Jarvis" / "memory.json"
 
 
 class ConfigurationError(ValueError):
@@ -26,7 +30,7 @@ class Settings:
     base_url: str = "http://127.0.0.1:11434"
     online: bool = False
     timezone: str = "Africa/Porto-Novo"
-    memory_file: Path = Path("memory.json")
+    memory_file: Path = field(default_factory=default_memory_file)
     whisper_model: str = "small"
     piper_model: Path | None = None
     telegram_token: str | None = None
@@ -34,7 +38,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        default_memory = Path(os.getenv("APPDATA", str(Path.home()))) / "Jarvis" / "memory.json"
+        default_memory = default_memory_file()
         raw_ids = os.getenv("TELEGRAM_ALLOWED_USER_IDS", "").strip()
         try:
             user_ids = frozenset(int(item.strip()) for item in raw_ids.split(",") if item.strip())

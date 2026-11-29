@@ -4,6 +4,7 @@ import json
 
 from jarvis.assistant import JarvisAssistant
 from jarvis.confirmations import ConfirmationRegistry
+from jarvis.memory import MemoryStore
 from jarvis.events import EventBus
 from jarvis.providers import ProviderRouter
 
@@ -12,7 +13,12 @@ def assistant_without_provider(settings, answer=None):
     bus = EventBus()
     providers = ProviderRouter(settings, bus=bus)
     providers.ask = lambda text, system: answer
-    return JarvisAssistant(settings, bus=bus, providers=providers), bus
+    return (
+        JarvisAssistant(
+            settings, bus=bus, providers=providers, allow_text_confirmation=True
+        ),
+        bus,
+    )
 
 
 def desktop_assistant(settings):
@@ -176,3 +182,45 @@ def test_mission_next_text_cannot_execute_in_desktop_mode(settings):
     reply = assistant.handle("/mission next")
     assert "bouton" in reply.text
     assert assistant.missions.snapshot()["steps"][0]["status"] == "pending"
+
+
+def test_direct_assistant_does_not_accept_text_confirmation(settings):
+    assistant = JarvisAssistant(settings, providers=ProviderRouter(settings))
+    assistant.handle("ouvre la calculatrice")
+    reply = assistant.handle("oui")
+    assert reply.level == "warning"
+    assert "bouton" in reply.text
+    assert assistant.metrics.snapshot()["successful"] == 0
+
+
+def test_stored_mode_is_applied_on_startup(settings):
+    memory = MemoryStore(settings.memory_file)
+    assert memory.set_preference("mode", "online") is True
+    assistant = JarvisAssistant(settings, memory=memory, providers=ProviderRouter(settings))
+    assert assistant.providers.config.online is True
+
+
+def test_interrupted_stream_reaches_the_ui_as_an_error(settings, monkeypatch):
+    class Stream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def __iter__(self):
+            yield b'{"message":{"content":"Bon"}}\n'
+            raise OSError("flux coupé")
+
+    monkeypatch.setattr("jarvis.providers.urlopen_allowed", lambda *a, **k: Stream())
+    bus = EventBus()
+    assistant = JarvisAssistant(settings, bus=bus, providers=ProviderRouter(settings, bus=bus))
+    reply = assistant.handle("bonjour")
+    assert reply.level == "error"
+    assert "Aucune réponse n'a été inventée" in reply.text
+    events = bus.peek()
+    assert any(event["kind"] == "provider:error" for event in events)
+    assert any(event["kind"] == "assistant:done" and event["ok"] is False for event in events)
+    assert any(
+        event["kind"] == "assistant:token" and event["text"] == "Bon" for event in events
+    )

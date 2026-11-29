@@ -192,7 +192,7 @@ cd ..
 .\.venv\Scripts\python.exe -m compileall -q src
 ```
 
-État au 29 novembre 2026 : **150 tests verts Python + 4 tests UI**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement) — ce contrôle DOM date de la phase précédente et doit être rejoué après les changements d'interface. Programme de stabilisation et état des huit chantiers : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md). Les captures de `docs/images/` ont été reprises sur le build actuel ; les vues de l'assistant de premier lancement sont aussi dans [`docs/today/`](docs/today/README.md). La validation sur le poste Windows cible reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
+État au 29 novembre 2026 : **176 tests verts Python + 7 tests UI**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement) — ce contrôle DOM date de la phase précédente et doit être rejoué après les changements d'interface. Programme de stabilisation et état des huit chantiers : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md). Les captures de `docs/images/` ont été reprises sur le build actuel ; les vues de l'assistant de premier lancement sont aussi dans [`docs/today/`](docs/today/README.md). La validation sur le poste Windows cible reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
 
 Les opérations longues (installation, retrait, premier lancement, téléchargement de modèle) sont suivies et annulables : le pont annonce `task_started`, puis seulement le résultat vérifié. Un premier lancement partiel est signalé comme tel, et une exception du fournisseur ne produit jamais de réponse inventée.
 

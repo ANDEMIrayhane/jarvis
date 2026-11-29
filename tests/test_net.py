@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from urllib import request
 from urllib.error import URLError
 from urllib.request import Request
 
@@ -53,6 +54,43 @@ def test_remote_redirect_is_allowed_only_in_online_mode():
     with pytest.raises(URLError):
         guarded.redirect_request(req, None, 302, "Found", {}, "https://backup.example/v1")
     assert online.redirect_request(req, None, 302, "Found", {}, "https://backup.example/v1") is not None
+
+
+def test_offline_mode_installs_no_proxy(monkeypatch):
+    seen = []
+
+    class FakeOpener:
+        def open(self, *args, **kwargs):
+            raise URLError("pas de socket")
+
+    def fake_build_opener(*handlers):
+        seen.extend(handlers)
+        return FakeOpener()
+
+    monkeypatch.setattr("jarvis.net.request.build_opener", fake_build_opener)
+    with pytest.raises(URLError):
+        urlopen_allowed("http://127.0.0.1:11434/api/chat", allow_remote=False)
+    assert any(
+        isinstance(handler, request.ProxyHandler) and handler.proxies == {}
+        for handler in seen
+    )
+
+
+def test_online_mode_keeps_the_default_proxy_behaviour(monkeypatch):
+    seen = []
+
+    class FakeOpener:
+        def open(self, *args, **kwargs):
+            raise URLError("pas de socket")
+
+    def fake_build_opener(*handlers):
+        seen.extend(handlers)
+        return FakeOpener()
+
+    monkeypatch.setattr("jarvis.net.request.build_opener", fake_build_opener)
+    with pytest.raises(URLError):
+        urlopen_allowed("https://api.example.test/v1", allow_remote=True)
+    assert not any(isinstance(handler, request.ProxyHandler) for handler in seen)
 
 
 def test_urlopen_allowed_refuses_before_opening_socket(monkeypatch):
