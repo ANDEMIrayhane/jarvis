@@ -277,9 +277,40 @@ Les tests de vision utilisent une sonde `capture` injectée : ils prouvent la lo
 
 ## Chantier 7 — Intégration (CI, build reproductible, scripts Windows)
 
-À remplir au fur et à mesure, sans anticiper un résultat non mesuré.
+### État initial
 
-| Chantier | Sujet | État |
-|---|---|---|
-|7|Intégration : CI, build reproductible, scripts Windows|À faire|
-|8|Validation finale et bilan|À faire|
+La CI déclarait 103 tests puis n'exécutait que le backend avant le build : les 7 tests UI n'étaient jamais lancés, la branche `stabilisation/**` n'était pas couverte, et les extras nécessaires aux tests (`desktop`, `monitor`, `secrets`) n'étaient pas installés. `INSTALLER.bat` tolérait un `npm install` de repli après échec de `npm ci`, ce qui rendait l'installation non reproductible et pouvait masquer une divergence du lockfile. Aucun test ne vérifiait que les fichiers du build versionnés correspondaient encore à `index.html`.
+
+### Analyse
+
+Une intégration fiable doit exécuter **les deux** suites sur chaque branche de travail concernée, avec les mêmes dépendances que le poste cible, puis échouer si le build régénère des fichiers non commités. L'installateur Windows doit utiliser uniquement `npm ci` et échouer avant création des lanceurs si les tests UI ne passent pas.
+
+### Fichiers
+
+`.github/workflows/ci.yml`, `INSTALLER.bat`, `tests/test_architecture.py` ; documentation : `README.md`, `CONTEXTE.md`, `docs/VALIDATION_WINDOWS.md`.
+
+### Plan
+
+1. Ajouter `stabilisation/**` aux branches CI, des permissions en lecture seule et les extras Python requis.
+2. Ajouter l'étape `npm run test` avant `npm run build`, puis le contrôle `git diff --exit-code -- src/jarvis/web`.
+3. Supprimer le repli `npm install` de l'installateur, ajouter les tests UI comme condition de création des lanceurs et vérifier la présence de `index.html`.
+4. Ajouter trois garde-fous de test : couverture CI, reproductibilité de l'installateur, présence des assets référencés par le build.
+
+### Tests
+
+- Positifs : 192 tests Python verts ; 7 tests UI verts ; `npm run build` OK ; `git diff --exit-code -- src/jarvis/web` OK après regeneration ; fichiers `.bat` toujours en CRLF.
+- Négatifs : CI sans `npm run test`, sans couverture `stabilisation/**` ou avec un `npm install` de repli → échec des tests d'architecture ; asset référencé absent → échec du test de build.
+
+### Critères d'acceptation
+
+Aucun test UI contourné ; aucune installation non reproductible silencieuse ; build régénéré sans différence ; CRLF conservés ; `compileall` et `git diff --check` OK.
+
+### Limites
+
+La configuration CI a été vérifiée localement par lecture et par les tests d'architecture : **le workflow n'a pas été exécuté sur GitHub**, aucun push n'ayant été fait. `INSTALLER.bat` n'a pas été exécuté sur Windows : seul son contenu et son encodage ont été contrôlés.
+
+---
+
+## Chantier 8 — Validation finale et bilan
+
+À remplir au fur et à mesure, sans anticiper un résultat non mesuré.

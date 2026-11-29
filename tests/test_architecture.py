@@ -104,3 +104,34 @@ def test_windows_scripts_use_crlf_and_check_webview2():
     assert ":CHECK_WEBVIEW2" in installer
     assert "WebView2 Runtime n'est pas installe" in installer
     assert "import clr" in installer
+
+
+def test_ci_covers_the_stabilisation_branch_and_both_suites():
+    root = Path(__file__).resolve().parents[1]
+    ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert '"stabilisation/**"' in ci
+    assert "python -m pytest -q" in ci
+    assert "npm run test" in ci
+    assert "npm run build" in ci
+    assert "git diff --exit-code -- src/jarvis/web" in ci
+
+
+def test_installer_never_falls_back_to_a_non_reproducible_install():
+    root = Path(__file__).resolve().parents[1]
+    installer = (root / "INSTALLER.bat").read_text(encoding="utf-8")
+    assert "call npm ci --no-audit --no-fund" in installer
+    assert "npm install" not in installer
+    assert "call npm run test" in installer
+    assert ":UI_TESTS_FAILED" in installer
+    assert 'if not exist "src\\jarvis\\web\\index.html"' in installer
+
+
+def test_built_bundle_referenced_by_index_is_committed():
+    import re
+
+    root = Path(__file__).resolve().parents[1]
+    index = (root / "src" / "jarvis" / "web" / "index.html").read_text(encoding="utf-8")
+    assets = re.findall(r'(?:src|href)="\./assets/([^"]+)"', index)
+    assert len(assets) >= 2
+    for name in assets:
+        assert (root / "src" / "jarvis" / "web" / "assets" / name).is_file(), name
