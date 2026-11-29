@@ -313,4 +313,48 @@ La configuration CI a été vérifiée localement par lecture et par les tests d
 
 ## Chantier 8 — Validation finale et bilan
 
-À remplir au fur et à mesure, sans anticiper un résultat non mesuré.
+### État initial
+
+Avant le programme : 99 tests réellement exécutés contre 103 annoncés, surface JavaScript mesurée à 853 fonctions atteignables, `js_api=DesktopApi()`, retombée silencieuse en `file://`, objets Python imbriqués exposés, confirmations contournables par texte, APERÇU statique, succès d'IA annoncés sans vérification, annulations réversibles par offset, et CI partielle.
+
+### Analyse
+
+Le dépôt est désormais cohérent sur trois plans mesurables : une surface publique explicite et fermée, des rapports d'état liés à des effets réellement vérifiés, et des suites de tests exécutées sur les deux langages du projet. Ces constats restent **des preuves de code**, pas des preuves d'exécution sur le poste cible : WebView2, pythonnet, micro, Piper, Tesseract, `keyring`, scaling et fermeture réelle ne peuvent pas être inférés d'un test Ubuntu.
+
+### Fichiers
+
+Aucun nouveau fichier source : ce chantier clôt le rapport dans ce document et aligne `README.md`, `CONTEXTE.md` et `docs/VALIDATION_WINDOWS.md` sur les mesures finales.
+
+### Plan
+
+1. Rejouer l'ensemble des vérifications reproductibles en local.
+2. Consigner les huit chantiers, les commits locaux et la frontière entre preuve automatisée et validation humaine.
+3. Laisser la publication bloquée jusqu'à la check-list Windows signée.
+
+### Tests
+
+- Positifs : **192 tests Python** verts ; **7 tests UI** verts ; `python3 -m compileall -q src` OK ; `npm run build` OK ; `git diff --exit-code -- src/jarvis/web` OK ; `git diff --check` OK ; surface JS contrôlée à 40 noms ; `js_api=None` et `wait_task` absent du pont dans les tests de contrat.
+- Négatifs : les tests couvrent navigation externe et origine non loopback, ouverture de fenêtre, jetons non vérifiés, double confirmation, streaming interrompu, secrets refusés, annulations obsolètes, missions en échec, événements de tâche prématurés, désinstallation non vérifiée, premier lancement incomplet, OCR sans dépendance et raccourci désactivé.
+- Non exécuté : CI GitHub (aucun push), `INSTALLER.bat` sur Windows, contrôle DOM headless après le dernier build UI, validation WebView2/périphériques sur poste réel.
+
+### Critères d'acceptation
+
+Chantiers 1 à 8 documentés avec état initial, analyse, fichiers, plan, tests positifs/négatifs, critères et limites. Sept commits locaux sur `stabilisation/2026-11-29` : six pendant les chantiers 1 à 7, un pour ce rapport ; aucun push, aucune fusion, aucun déploiement, aucune production lancée. `docs/VALIDATION_WINDOWS.md` reste entièrement non cochée et fait foi pour toute autorisation de publication.
+
+### Rapport de fin
+
+| Commit | Chantier |
+|---|---|
+|`98817d8`|1 à 3 — pont, WebView2, confirmations|
+|`9ca6e3e`|4 — APERÇU et contrôles de fenêtre|
+|`16ef04b`|Documentation des commandes de confirmation|
+|`5992903`|5 — IA, streaming et mémoire|
+|`d3ab249`|6 — annulations liées et succès vérifiés|
+|`67a4262`|7 — CI et installation reproductible|
+| ce rapport |8 — rapport final et mise à jour des états|
+
+Le bilan chiffré passe de 99 tests exécutés à 192 tests Python et 7 tests UI, sans ajout de bibliothèque inutile : les dépendances ajoutées correspondent à des contrats testés (`pywebview` en `dev`, extras déjà déclarés pour la CI). Aucune affirmation de sécurité ne repose sur un seul test unitaire : les invariants opposables sont dans `docs/SECURITY.md`, les limites dans chaque chantier, et les vérifications humaines dans `docs/VALIDATION_WINDOWS.md`.
+
+### Limites bloquantes
+
+Tant que le poste Windows cible n'a pas été validé, le travail est **stabilisé dans le code mais pas qualifié pour publication**. Les faits mémorisés restent un affichage local, non une consigne injectée dans le prompt. Le coffre `keyring` reste optionnel. Le contrôle DOM headless date de la phase précédente et doit être rejoué après les changements d'interface du Chantier 4. Aucun résultat présent ici ne remplace une signature humaine.

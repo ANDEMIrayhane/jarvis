@@ -28,6 +28,7 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Les **192** tests Python passent à l'étape `[4/4]`
 - [ ] Les 7 tests UI passent pendant `[3/4]` avant la création des lanceurs (état au 29 novembre 2026 ; le nombre exact doit être relu dans le journal de CI).
 - [ ] `cd ui && npm run test` passe (7 tests Node : pont dynamique et attribution des tokens, Node ≥ 22).
+- [ ] Après le premier push autorisé, le workflow CI passe sur les deux suites et sur le contrôle du build versionné.
 
 ## 3. Démarrage et journal
 

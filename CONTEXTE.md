@@ -10,7 +10,7 @@ Cap produit (26 novembre 2026) : faire de Jarvis l'assistant personnel de toute 
 
 ## 2. État au 29 novembre 2026 (stable, non validé sur Windows)
 
-Chantiers 1 à 7 du programme de stabilisation terminés : surface du pont limitée à 40 fonctions nommées, garde de navigation WebView2 sur l'origine loopback, confirmations par jetons liés à usage unique, mode APERÇU synchronisé avec le pont réel et contrôles de fenêtre réels, garde-fou IA/mémoire (proxy hors ligne, streaming, persistance, secrets), annulations liées et succès vérifiés avant rapport, CI couvrant les deux suites et installation reproductible. **192 tests verts Python + 7 tests UI** (`cd ui && npm run test`), `compileall` OK, build UI OK. Aucun push ni déploiement ; la check-list Windows reste entièrement à valider. Détail, analyses et limites : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md).
+Chantiers 1 à 8 du programme de stabilisation documentés et terminés côté dépôt : surface du pont limitée à 40 fonctions nommées, garde de navigation WebView2 sur l'origine loopback, confirmations par jetons liés à usage unique, mode APERÇU synchronisé avec le pont réel et contrôles de fenêtre réels, garde-fou IA/mémoire (proxy hors ligne, streaming, persistance, secrets), annulations liées et succès vérifiés avant rapport, CI couvrant les deux suites et installation reproductible, rapport final des limites. **192 tests verts Python + 7 tests UI** (`cd ui && npm run test`), `compileall` OK, build UI OK. Aucun push ni déploiement ; la check-list Windows reste entièrement à valider avant publication. Détail, analyses et limites : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md).
 
 L'état historique suivant est conservé tel quel au 26 novembre 2026.
 
