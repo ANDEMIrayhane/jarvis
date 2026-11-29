@@ -8,6 +8,7 @@ qui permet de revenir en arrière sans supprimer le reste du fichier.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -66,12 +67,17 @@ class LocalTools:
         with self._lock:
             self.dir.mkdir(parents=True, exist_ok=True)
             offset = self.notes_path.stat().st_size if self.notes_path.exists() else 0
-            with self.notes_path.open("a", encoding="utf-8") as stream:
-                stream.write(f"- {self._now()} — {value[:2000]}\n")
+            line = f"- {self._now()} — {value[:2000]}\n".encode("utf-8")
+            with self.notes_path.open("ab") as stream:
+                stream.write(line)
+        # Le jeton porte la taille et l'empreinte de cette écriture : rejouer
+        # une annulation après une note postérieure ne peut plus tronquer
+        # cette dernière.
+        digest = hashlib.sha256(line).hexdigest()[:16]
         return {
             "ok": True,
             "message": "Note enregistrée dans votre dossier local.",
-            "undo": f"note:{offset}",
+            "undo": f"note:{offset}:{len(line)}:{digest}",
         }
 
     def task_add(self, text: str) -> dict[str, Any]:
@@ -229,15 +235,36 @@ class LocalTools:
         kind, _, reference = str(token).partition(":")
         with self._lock:
             if kind == "note":
+                parts = reference.split(":")
+                if len(parts) != 3:
+                    # Les anciens jetons `note:<offset>` ne prouvent plus rien :
+                    # les refuser vaut mieux que tronquer une écriture future.
+                    return {"ok": False, "code": "invalid_undo", "message": "Annulation impossible."}
                 try:
-                    offset = int(reference)
+                    offset, length, digest = int(parts[0]), int(parts[1]), parts[2]
                 except ValueError:
                     return {"ok": False, "code": "invalid_undo", "message": "Annulation impossible."}
                 if not self.notes_path.exists():
                     return {"ok": False, "code": "nothing_to_undo", "message": "Rien à annuler."}
+                size = self.notes_path.stat().st_size
+                if offset < 0 or length <= 0 or offset + length != size:
+                    return {
+                        "ok": False,
+                        "code": "undo_stale",
+                        "message": "Le fichier a changé depuis cette note : annulation refusée.",
+                    }
+                with self.notes_path.open("rb") as stream:
+                    stream.seek(offset)
+                    written = stream.read(length)
+                if hashlib.sha256(written).hexdigest()[:16] != digest:
+                    return {
+                        "ok": False,
+                        "code": "undo_stale",
+                        "message": "Le contenu visé a changé : annulation refusée.",
+                    }
                 with self.notes_path.open("r+b") as stream:
                     stream.truncate(offset)
-                return {"ok": True, "message": "Dernière note retirée."}
+                return {"ok": True, "message": "Note retirée, sans toucher aux suivantes."}
             for path, key in (
                 (self.tasks_path, "id"),
                 (self.reminders_path, "id"),

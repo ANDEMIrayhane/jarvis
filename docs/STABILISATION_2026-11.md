@@ -209,7 +209,7 @@ L'audit en lecture seule a relevé sept défauts vérifiables et deux fonctionna
 ### Tests
 
 - Positifs : téléchargement vérifié par `/api/tags` ; modèle valide accepté ; réponse complète inchangée ; préférence de mode relue au démarrage ; faits ordinaires mémorisés ; attribution des tokens à la première bulle.
-- Négatifs : aucun proxy installé hors ligne (et proxy par défaut conservé en ligne) ; flux interrompu ou callback de token défaillant → `None` + `provider:error` + `assistant:done.ok=False` + réponse d'erreur ; nom de modèle avec `?`, `#`, `/`, `@` refusé ; échec d'écriture mémoire sans mutation ; clés `sk-proj-`, `sk-or-`, `ghp_`, `AKIA`, JWT et clé privée refusées par la mémoire et masquées dans l'audit ; `JARVIS_DISABLE_OLLAMA` sans aucune requête réseau ; base distante bloquée hors ligne ; corps `/api/pull` en erreur non annoncé comme installé ; confirmation texte refusée par défaut hors pont.
+- Négatifs : aucun proxy installé hors ligne (et proxy par défaut conservé en ligne) ; flux interrompu ou callback de token défaillant → `None` + `provider:error` + `assistant:done.ok=False` + réponse d'erreur ; nom de modèle avec `?`, `#`, `/`, `@` refusé ; échec d'écriture mémoire sans mutation ; clés OpenAI, Anthropic, GitHub et AWS, JWT et clé privée refusées par la mémoire et masquées dans l'audit ; `JARVIS_DISABLE_OLLAMA` sans aucune requête réseau ; base distante bloquée hors ligne ; corps `/api/pull` en erreur non annoncé comme installé ; confirmation texte refusée par défaut hors pont.
 
 ### Critères d'acceptation
 
@@ -221,12 +221,65 @@ Aucun test ne prouve le comportement réel d'un proxy Windows : le test vérifie
 
 ---
 
-## Chantiers 6 à 8
+## Chantier 6 — Capacités (modules, outils, missions, tâches)
+
+### État initial
+
+L'audit en lecture seule a confirmé neuf défauts :
+
+- le jeton d'annulation d'une note n'était qu'un offset octet : le rejouer après une écriture postérieure tronquait aussi la nouvelle note ;
+- `MissionRunner.undo()` retirait le jeton avant d'appeler `tools.undo()` et réécrivait l'état même quand l'annulation échouait ;
+- démarrer une mission vidait la liste des jetons réversibles de la précédente ;
+- une mission dont une étape avait échoué était quand même annoncée « terminée » avec `mission_completed` ;
+- `TaskRegistry.cancel()` émettait `task:cancelled` avant l'arrêt réel puis une seconde fois à la fin, et forçait `status="cancelled"` même lorsque le travail avait renvoyé un succès vérifié ;
+- une désinstallation était dite « vérifiée » sur le seul code de retour de pip ;
+- le manifeste de premier lancement était marqué terminé avant les installations, donc même après échec ou annulation ;
+- `has_profile()` acceptait une casse différente mais `_find()` était exact : `complete_onboarding(["HOTKEY"])` levait `ValueError` après confirmation ;
+- `ScreenVision.start()` annonçait `enabled=True` avant de vérifier les dépendances, `stop()` ne rejoignait pas le thread, et un redémarrage rapide ne relançait rien ; `HotkeyManager.stop()` ne désenregistrait pas un registre injecté.
+
+### Analyse
+
+- Un jeton d'annulation doit prouver l'écriture visée (taille + empreinte), pas seulement sa position.
+- L'état d'une mission ne peut changer que si l'annulation a réussi ; le jeton doit rester disponible sinon.
+- Un rapport global est un succès seulement si toutes les étapes ont réussi.
+- L'événement final d'une tâche doit être émis une fois, après l'arrêt, et refléter le résultat vérifié.
+- « Désinstallé et vérifié » exige que le module ne soit plus détecté après pip.
+- Le manifeste n'est marqué terminé qu'après vérification de **tous** les profils, y compris ceux qu'une annulation a laissés non traités.
+- L'OCR ne publie `enabled=True` qu'après une lecture réussie ; l'arrêt rejoint le thread et laisse un état désactivé.
+- Un raccourci injecté doit être désenregistré, et son callback rester inerte après arrêt.
+
+### Fichiers
+
+`src/jarvis/tools.py`, `missions.py`, `tasks.py`, `module_manager.py`, `vision.py`, `hotkey.py` ; tests `tests/test_capabilities.py` (nouveau).
+
+### Plan
+
+1. Jeton `note` lié à la taille et à l'empreinte du contenu écrit, avec refus des anciens jetons non prouvés.
+2. Jetons de mission appariés à leur mission, conservés en cas d'échec d'annulation, et clôture explicite en `failed` si une étape a échoué.
+3. Événement `task:*` final unique, émis par `_run()` ; succès vérifié prioritaire sur une annulation demandée.
+4. Vérification réelle après désinstallation ; manifeste écrit en deux temps (`set_selection` / `mark_onboarding`) ; normalisation de la casse des profils.
+5. Cycle de vie de la vision verrouillé avec jointure du thread, test d'injection `capture`, et désactivation du raccourci injecté.
+
+### Tests
+
+- Positifs : annulation d'une note sans toucher à la suivante ; annulation de mission après échec d'annulation ; mission avec étape en échec close en `failed` ; tâche vérifiée avec annulation concurrente rapportée `done` ; redémarrage OCR effectif ; sélection `HOTKEY` traitée normalement.
+- Négatifs : rejeu d'un jeton de note refusé (`undo_stale`) ; ancien jeton `note:0` refusé ; mission annoncée échouée et non `mission_completed` ; annulation de tâche sans événement prématuré ni double événement ; pip à code 0 avec module encore détecté → `uninstall_unverified` ; échec ou annulation du premier lancement → `onboarding_done=False` ; OCR sans dépendance non annoncé actif ; callback de raccourci inerte après `stop()`.
+
+### Critères d'acceptation
+
+189 tests Python verts ; aucun succès annoncé sans vérification de l'effet réel ; aucune annulation réutilisable au-delà de l'écriture visée ; `compileall` OK ; interface inchangée (aucun rebuild nécessaire).
+
+### Limites
+
+Les tests de vision utilisent une sonde `capture` injectée : ils prouvent la logique de cycle de vie, pas l'OCR Tesseract réel sous Windows. L'empreinte d'une note protège contre une écriture postérieure, pas contre une modification de même longueur et même contenu (cas pratiquement indiscernable sans journal d'intégrité versionné).
+
+---
+
+## Chantier 7 — Intégration (CI, build reproductible, scripts Windows)
 
 À remplir au fur et à mesure, sans anticiper un résultat non mesuré.
 
 | Chantier | Sujet | État |
 |---|---|---|
-|6|Capacités : modules, outils, missions|À faire|
 |7|Intégration : CI, build reproductible, scripts Windows|À faire|
 |8|Validation finale et bilan|À faire|

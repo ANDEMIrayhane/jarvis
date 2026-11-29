@@ -25,7 +25,7 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Aucun message `The system cannot find the batch label specified`.
 - [ ] `[1/4]` à `[4/4]` s'affichent dans l'ordre, puis « Installation terminee ».
 - [ ] `npm ci` réussit sans recours au fallback `npm install`.
-- [ ] Les **176** tests Python passent à l'étape `[4/4]` (état au 29 novembre 2026 ; le nombre exact doit être relu dans le journal de CI).
+- [ ] Les **189** tests Python passent à l'étape `[4/4]` (état au 29 novembre 2026 ; le nombre exact doit être relu dans le journal de CI).
 - [ ] `cd ui && npm run test` passe (7 tests Node : pont dynamique et attribution des tokens, Node ≥ 22).
 
 ## 3. Démarrage et journal
@@ -72,6 +72,13 @@ Le code est contrôlé en CI Ubuntu et en Chromium headless ; cela valide la com
 - [ ] Si un module échoue pendant le premier lancement : message « Premier lancement incomplet » avec le nom du module, jamais « terminé ».
 - [ ] `/mode en-ligne`, `/mode hors-ligne`, `/mode online` et `/mode offline` basculent tous le même état réel.
 - [ ] Fournisseur indisponible : message d'erreur explicite, aucune réponse inventée, aucune stack trace.
+- [ ] Annuler une note, écrire une autre note, puis rejouer la première annulation : la seconde note reste intacte.
+- [ ] Une mission dont une étape échoue se termine en échec, jamais par « Mission terminée ».
+- [ ] Annuler une installation n'affiche qu'un seul événement final, après l'arrêt réel de pip.
+- [ ] Une désinstallation qui laisse le module détecté n'est pas annoncée « vérifiée ».
+- [ ] Un premier lancement interrompu ou en échec reste proposé au redémarrage.
+- [ ] OCR : arrêt puis redémarrage immédiat relance bien la capture ; l'état « actif » n'apparaît pas si Tesseract manque.
+- [ ] Raccourci Ctrl+Alt+J : après désactivation, aucune touche n'émet d'événement `hotkey:pressed`.
 - [ ] Dans les réglages, un champ modifié n'est pas écrasé par le rafraîchissement automatique.
 
 ## 5. Interface et accessibilité

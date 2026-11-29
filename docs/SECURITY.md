@@ -73,7 +73,7 @@ Le champ `token` injecté par pywebview dans `window.pywebview.api` n'est **pas*
 
 - `tools.py` n'appelle aucun shell. Les écritures restent dans le dossier de données Jarvis.
 - `search()` ne fait que lire, refuse les liens symboliques, les fichiers > 1 Mo et plafonne à 5000 fichiers.
-- Chaque écriture renvoie un jeton d'annulation ; `undo()` ne touche qu'à l'écriture visée.
+- Chaque écriture renvoie un jeton d'annulation ; pour une note, il porte la taille et l'empreinte du texte écrit, et `undo()` refuse un jeton devenu obsolète au lieu de tronquer une écriture postérieure.
 - `audit.py` enregistre propositions, confirmations, annulations et résultats. Les motifs de clés et tokens sont masqués avant écriture.
 - Une mission n'utilise qu'une allowlist de quatre outils d'écriture (`note`, `task_add`, `reminder`, `calendar`).
 - Le téléchargement d'un modèle Ollama exige un jeton de confirmation du pont ; une phrase seule ne déclenche rien. Le succès n'est annoncé qu'après lecture du corps de `/api/pull` **et** vérification de la présence du modèle dans `/api/tags` ; `JARVIS_DISABLE_OLLAMA` rend le catalogue inerte.
@@ -96,6 +96,7 @@ Le champ `token` injecté par pywebview dans `window.pywebview.api` n'est **pas*
 - `tests/test_telegram.py` : aucun token dans les journaux d'erreur.
 - `tests/test_core.py` : allowlist, mémoire sans secret, configuration Telegram.
 - `tests/test_modules.py` : installation confirmée, profils cohérents avec `pyproject.toml`.
+- `tests/test_capabilities.py` : annulations liées à l'écriture visée, mission en échec jamais annoncée réussie, événement de tâche unique après arrêt, désinstallation et premier lancement vérifiés, cycle de vie OCR et raccourci désactivé.
 - `tests/test_architecture.py` : aucun endpoint IA dans le frontend, aucun secret versionné, build sans compteur factice.
 - `tests/test_waves.py` : audit masqué, outils réversibles, mission confirmée étape par étape, VAD déterministe, streaming Ollama, raccourci opt-in, contrat JSON des nouvelles méthodes.
 

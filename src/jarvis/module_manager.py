@@ -128,6 +128,13 @@ class InstallManifest:
             self._data["updated_at"] = _now()
             self._save()
 
+    def set_selection(self, keys: list[str]) -> None:
+        """Mémorise les choix sans annoncer un premier lancement terminé."""
+        with self._lock:
+            self._data["selected"] = list(keys)
+            self._data["updated_at"] = _now()
+            self._save()
+
     def record(self, key: str, operation: str, outcome: dict[str, Any]) -> None:
         """Consigne une tentative réelle, réussie ou non, sans tracer de secret."""
         with self._lock:
@@ -250,8 +257,9 @@ class ModuleManager:
         }
 
     def _find(self, key: str) -> ModuleProfile:
+        normalized = str(key).strip().casefold()
         for profile in PROFILES:
-            if profile.key == key:
+            if profile.key == normalized:
                 return profile
         raise ValueError("Profil de module inconnu")
 
@@ -273,7 +281,9 @@ class ModuleManager:
                 selection = [item.strip() for item in selection.split(",") if item.strip()]
         if not isinstance(selection, (list, tuple)):
             raise ValueError("Sélection de modules invalide")
-        keys = [str(item).strip() for item in selection if str(item).strip()]
+        # Le pont valide avec `has_profile()` (insensible à la casse) : la
+        # sélection doit être normalisée avant d'atteindre `_find()`.
+        keys = [str(item).strip().casefold() for item in selection if str(item).strip()]
         return list(dict.fromkeys(keys))
 
     def verify(self, key: str) -> dict[str, Any]:
@@ -453,14 +463,22 @@ class ModuleManager:
                 note = ""
                 if profile.commands:
                     note = " Les programmes externes ne sont pas désinstallés."
+                # pip peut renvoyer 0 sans rien retirer (autre interpréteur,
+                # paquet « skipped ») : le code de sortie ne suffit pas.
+                verified = completed.returncode == 0 and bool(verification["missing_python"])
+                if verified:
+                    code = "uninstalled"
+                    message = f"Module {profile.label} désinstallé et vérifié.{note}"
+                elif completed.returncode != 0:
+                    code = "uninstall_failed"
+                    message = "Désinstallation impossible. Consulte le journal local."
+                else:
+                    code = "uninstall_unverified"
+                    message = "La désinstallation n'a pas pu être vérifiée : le module reste détecté."
                 result = {
-                    "ok": completed.returncode == 0,
-                    "code": "uninstalled" if completed.returncode == 0 else "uninstall_failed",
-                    "message": (
-                        f"Module {profile.label} désinstallé et vérifié.{note}"
-                        if completed.returncode == 0
-                        else "Désinstallation impossible. Consulte le journal local."
-                    ),
+                    "ok": verified,
+                    "code": code,
+                    "message": message,
                     "packages": packages,
                     "verification": verification,
                 }
@@ -501,7 +519,7 @@ class ModuleManager:
                 "message": "Confirme la sélection pour procéder à l'installation.",
                 "selected": keys,
             }
-        self.manifest.mark_onboarding(keys)
+        self.manifest.set_selection(keys)
         self._emit("module:onboarding", value="started", text=", ".join(keys))
         results: list[dict[str, Any]] = []
         for key in keys:
@@ -516,8 +534,14 @@ class ModuleManager:
             if cancel and cancel():
                 break
         ready = sum(1 for item in results if item["ok"])
+        processed = {item["key"] for item in results}
+        # Une annulation interrompt la boucle : les profils non traités ne
+        # doivent pas être comptés comme prêts.
         failed = [item["key"] for item in results if not item["ok"]]
-        complete = not failed
+        failed.extend(key for key in keys if key not in processed)
+        complete = not failed and len(results) == len(keys)
+        if complete:
+            self.manifest.mark_onboarding(keys)
         result = {
             "ok": complete,
             "code": "onboarding_done" if complete else "onboarding_partial",
