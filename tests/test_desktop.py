@@ -6,6 +6,8 @@ import logging
 import sys
 from types import SimpleNamespace
 
+import pytest
+
 from jarvis.desktop import (
     LOG,
     _RedactingFormatter,
@@ -14,6 +16,7 @@ from jarvis.desktop import (
     _open_window,
     _show_error,
 )
+from jarvis.bridge import PUBLIC_METHODS
 
 
 def test_startup_log_is_local_and_redacts_secrets(tmp_path, monkeypatch):
@@ -53,36 +56,158 @@ def test_native_dialog_is_ignored_outside_windows(monkeypatch):
     _show_error("message de test")
 
 
-def test_window_uses_local_server_and_restricted_origins(monkeypatch):
-    captured = {}
+def test_window_exposes_only_named_functions_and_uses_the_http_server(monkeypatch):
+    captured: dict[str, object] = {}
+    exposed: list[str] = []
+    started: dict[str, object] = {}
+    stopped: list[str] = []
+
+    instances: list[object] = []
 
     class FakeApi:
         def __init__(self):
-            noop = lambda: None
-            self.vision = SimpleNamespace(stop=noop)
-            self.barge_in = SimpleNamespace(stop=noop)
-            self.hotkey = SimpleNamespace(stop=noop)
-            self.assistant = SimpleNamespace(speaker=SimpleNamespace(stop=noop))
+            self.attached = []
+            instances.append(self)
+
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: "{}"
+
+        def _attach_window(self, window):
+            self.attached.append(window)
+
+        def shutdown(self):
+            stopped.append("shutdown")
+
+    class FakeEvent(list):
+        def __iadd__(self, handler):
+            self.append(handler)
+            return self
+
+    class FakeWindow:
+        def __init__(self):
+            self.events = SimpleNamespace(closed=FakeEvent())
+
+        def expose(self, *functions):
+            exposed.extend(function.__name__ for function in functions)
+
+    holder: dict[str, object] = {}
 
     def create_window(**kwargs):
         captured.update(kwargs)
-        return SimpleNamespace(events=SimpleNamespace(closed=[]))
+        holder["window"] = FakeWindow()
+        return holder["window"]
 
     fake_webview = SimpleNamespace(
         settings={
-            "ALLOWED_ORIGINS": ["*"],
             "ALLOW_DOWNLOADS": True,
-            "OPEN_EXTERNAL_LINKS_IN_BROWSER": True,
+            "ALLOW_FILE_URLS": True,
+            "OPEN_EXTERNAL_LINKS_IN_BROWSER": False,
             "OPEN_DEVTOOLS_IN_DEBUG": True,
         },
         create_window=create_window,
-        start=lambda **kwargs: None,
+        start=lambda **kwargs: started.update(kwargs),
     )
     monkeypatch.setitem(sys.modules, "webview", fake_webview)
     monkeypatch.setattr("jarvis.desktop.DesktopApi", FakeApi)
     _open_window()
-    assert captured["http_server"] is True
-    assert captured["js_api"].__class__ is FakeApi
-    assert fake_webview.settings["ALLOWED_ORIGINS"] == []
+
+    # Aucun objet Python n'est confié à pywebview : pas d'exploration
+    # récursive, donc pas de chemin `assistant.handle`.
+    assert captured["js_api"] is None
+    assert "http_server" not in captured
+    assert started["http_server"] is True
+    assert set(exposed) == set(PUBLIC_METHODS)
+    assert "window_control" in exposed
+    assert instances[0].attached == [holder["window"]]  # type: ignore[attr-defined]
     assert fake_webview.settings["ALLOW_DOWNLOADS"] is False
-    assert fake_webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] is False
+    assert fake_webview.settings["ALLOW_FILE_URLS"] is False
+    assert fake_webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] is True
+    assert fake_webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] is False
+    assert "ALLOWED_ORIGINS" not in fake_webview.settings
+
+    window = holder["window"]
+    window.events.closed[0]()
+    assert stopped == ["shutdown"]
+
+
+def _prepare_fake_webview(monkeypatch):
+    captured: dict[str, object] = {}
+    exposed: list[str] = []
+    started: dict[str, object] = {}
+
+    class FakeApi:
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: "{}"
+
+        def shutdown(self):
+            pass
+
+    class FakeEvent(list):
+        def __iadd__(self, handler):
+            self.append(handler)
+            return self
+
+    class FakeWindow:
+        def __init__(self):
+            self.events = SimpleNamespace(closed=FakeEvent())
+
+        def expose(self, *functions):
+            exposed.extend(function.__name__ for function in functions)
+
+    fake_webview = SimpleNamespace(
+        settings={
+            "ALLOW_DOWNLOADS": True,
+            "ALLOW_FILE_URLS": True,
+            "OPEN_EXTERNAL_LINKS_IN_BROWSER": False,
+            "OPEN_DEVTOOLS_IN_DEBUG": True,
+        },
+        create_window=lambda **kwargs: (captured.update(kwargs), FakeWindow())[1],
+        start=lambda **kwargs: started.update(kwargs),
+    )
+    monkeypatch.setitem(sys.modules, "webview", fake_webview)
+    monkeypatch.setattr("jarvis.desktop.DesktopApi", FakeApi)
+    return captured, exposed, started
+
+
+def test_windows_forces_edge_chromium(monkeypatch):
+    _, _, started = _prepare_fake_webview(monkeypatch)
+    monkeypatch.setattr("jarvis.desktop.platform.system", lambda: "Windows")
+    monkeypatch.setattr("jarvis.desktop.install_webview_guard", lambda: True)
+    _open_window()
+    assert started["gui"] == "edgechromium"
+    assert started["http_server"] is True
+
+
+def test_windows_refuses_to_start_without_webview2(monkeypatch):
+    _prepare_fake_webview(monkeypatch)
+    monkeypatch.setattr("jarvis.desktop.platform.system", lambda: "Windows")
+    monkeypatch.setattr("jarvis.desktop.install_webview_guard", lambda: False)
+    with pytest.raises(SystemExit, match="WebView2"):
+        _open_window()
+
+
+def test_missing_expose_fails_loudly(monkeypatch):
+    class FakeApi:
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: "{}"
+
+        def shutdown(self):
+            pass
+
+    class FakeWindow:
+        def __init__(self):
+            self.events = SimpleNamespace(closed=[])
+
+    fake_webview = SimpleNamespace(
+        settings={},
+        create_window=lambda **kwargs: FakeWindow(),
+        start=lambda **kwargs: None,
+    )
+    monkeypatch.setitem(sys.modules, "webview", fake_webview)
+    monkeypatch.setattr("jarvis.desktop.DesktopApi", FakeApi)
+    try:
+        _open_window()
+    except SystemExit as exc:
+        assert "Window.expose" in str(exc)
+    else:  # pragma: no cover - le contraire est un échec de sécurité
+        raise AssertionError("Un pywebview sans Window.expose doit être refusé.")

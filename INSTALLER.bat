@@ -44,14 +44,13 @@ if errorlevel 1 goto NONET
 echo [3/4] Preparation de l'interface...
 cd ui
 call npm ci --no-audit --no-fund
-if errorlevel 1 (
-  echo npm ci a echoue. Nouvel essai avec npm install...
-  call npm install --no-audit --no-fund
-)
 if errorlevel 1 goto ERROR
+call npm run test
+if errorlevel 1 goto UI_TESTS_FAILED
 call npm run build
 if errorlevel 1 goto ERROR
 cd ..
+if not exist "src\jarvis\web\index.html" goto ERROR
 
 echo [4/4] Verification rapide...
 ".\.venv\Scripts\python.exe" -m pytest -q
@@ -94,7 +93,14 @@ exit /b 1
 
 :TESTS_FAILED
 echo.
-echo L'installation est faite mais les tests ne passent pas.
+echo L'installation est faite mais les tests Python ne passent pas.
+echo Note le message affiche ci-dessus et demande de l'aide.
+pause
+exit /b 1
+
+:UI_TESTS_FAILED
+echo.
+echo Les tests de l'interface ne passent pas. Aucun lanceur n'est cree.
 echo Note le message affiche ci-dessus et demande de l'aide.
 pause
 exit /b 1

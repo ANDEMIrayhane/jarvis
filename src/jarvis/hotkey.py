@@ -25,6 +25,7 @@ class HotkeyManager:
         self.bus = bus
         self.combo = combo
         self._register = register
+        self._unregister: Any | None = None
         self._module: Any | None = None
         self.active = False
 
@@ -36,6 +37,10 @@ class HotkeyManager:
             return False
 
     def _pressed(self) -> None:
+        # Un enregistrement injecté peut survivre à `stop()` : la garde
+        # empêche quand même tout événement après désactivation.
+        if not self.active:
+            return
         if self.bus:
             self.bus.emit("hotkey:pressed", value=self.combo)
 
@@ -51,7 +56,7 @@ class HotkeyManager:
             }
         try:
             if self._register:
-                self._register(self.combo, self._pressed)
+                self._unregister = self._register(self.combo, self._pressed)
             else:
                 if self._module is None:
                     import keyboard
@@ -66,12 +71,18 @@ class HotkeyManager:
     def stop(self) -> dict[str, Any]:
         if not self.active:
             return {"ok": True, "code": "already_stopped", "message": "Raccourci déjà arrêté."}
+        self.active = False
+        if callable(self._unregister):
+            try:
+                self._unregister()
+            except Exception:
+                pass
+        self._unregister = None
         if self._module is not None:
             try:
                 self._module.remove_hotkey(self.combo)
             except Exception:
                 pass
-        self.active = False
         return {"ok": True, "message": "Raccourci désactivé."}
 
     def snapshot(self) -> dict[str, Any]:

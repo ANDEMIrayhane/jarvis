@@ -31,7 +31,9 @@ class MissionRunner:
         self.audit = audit or AuditLog()
         self.bus = bus
         self._mission: dict[str, Any] | None = None
-        self._undo: list[str] = []
+        # (id de mission, jeton) : une mission ne peut annuler que ses propres
+        # écritures, et un jeton reste disponible si l'annulation échoue.
+        self._undo: list[tuple[str, str]] = []
 
     @staticmethod
     def _clean(text: str) -> str:
@@ -103,10 +105,34 @@ class MissionRunner:
             "steps": self._steps(text),
             "index": 0,
         }
-        self._undo.clear()
+        # Les écritures réversibles de la mission précédente restent annulables
+        # via `tool_undo` ; elles ne sont pas effacées silencieusement.
         self.audit.record("mission_started", self._mission["text"], mission=self._mission["id"])
         self._emit()
         return self.snapshot()
+
+    def _finish(self, mission: dict[str, Any]) -> dict[str, Any]:
+        """Clôt la mission : un échec d'étape interdit le succès global."""
+        failed = [
+            str(index + 1)
+            for index, step in enumerate(mission["steps"])
+            if step["status"] == "failed"
+        ]
+        mission["state"] = "failed" if failed else "done"
+        self.audit.record(
+            "mission_failed" if failed else "mission_completed",
+            mission["text"],
+            mission=mission["id"],
+        )
+        self._emit()
+        if failed:
+            return {
+                "ok": False,
+                "code": "mission_failed",
+                "message": "Mission terminée avec des étapes en échec : " + ", ".join(failed) + ".",
+                "mission": self.snapshot(),
+            }
+        return {"ok": True, "message": "Mission terminée.", "mission": self.snapshot()}
 
     def next(self, confirmed: bool = False) -> dict[str, Any]:
         mission = self._mission
@@ -117,10 +143,7 @@ class MissionRunner:
         index = int(mission["index"])
         steps = mission["steps"]
         if index >= len(steps):
-            mission["state"] = "done"
-            self.audit.record("mission_completed", mission["text"], mission=mission["id"])
-            self._emit()
-            return {"ok": True, "message": "Mission terminée.", "mission": self.snapshot()}
+            return self._finish(mission)
         step = steps[index]
         if not confirmed:
             return {
@@ -140,7 +163,7 @@ class MissionRunner:
         step["status"] = "done" if outcome.get("ok") else "failed"
         step["result"] = outcome.get("message", "")
         if outcome.get("undo"):
-            self._undo.append(str(outcome["undo"]))
+            self._undo.append((str(mission["id"]), str(outcome["undo"])))
         mission["index"] = index + 1
         self.audit.record(
             "mission_step_" + step["status"],
@@ -148,32 +171,47 @@ class MissionRunner:
             mission=mission["id"],
             step=str(index + 1),
         )
-        if mission["index"] >= len(steps):
-            mission["state"] = "done"
-            self.audit.record("mission_completed", mission["text"], mission=mission["id"])
-        self._emit()
-        return {
+        result = {
             "ok": bool(outcome.get("ok")),
             "message": outcome.get("message", "Étape terminée."),
             "mission": self.snapshot(),
             "undo": outcome.get("undo", ""),
         }
+        if mission["index"] >= len(steps):
+            finished = self._finish(mission)
+            if not finished["ok"]:
+                result.update({"ok": False, "code": "mission_failed", "message": finished["message"]})
+            result["mission"] = self.snapshot()
+        return result
 
     def undo(self) -> dict[str, Any]:
         mission = self._mission
         if not mission:
             return {"ok": False, "code": "no_mission", "message": "Aucune mission en cours."}
-        if not self._undo:
+        own = [item for item in self._undo if item[0] == mission["id"]]
+        if not own:
             return {"ok": False, "code": "nothing_to_undo", "message": "Aucune étape réversible à annuler."}
-        token = self._undo.pop()
+        mission_id, token = own[-1]
         outcome = self.tools.undo(token)
-        mission["state"] = "running"
+        if not outcome.get("ok"):
+            # Le jeton reste disponible : l'état de la mission ne doit pas
+            # prétendre qu'une écriture encore présente a été annulée.
+            self.audit.record("mission_undo_failed", token, mission=mission_id)
+            return {
+                "ok": False,
+                "code": outcome.get("code", "undo_failed"),
+                "message": outcome.get("message", "Annulation impossible."),
+                "mission": self.snapshot(),
+            }
+        self._undo.remove((mission_id, token))
+        if mission["state"] != "cancelled":
+            mission["state"] = "running"
         mission["index"] = max(0, int(mission["index"]) - 1)
         if mission["index"] < len(mission["steps"]):
             mission["steps"][mission["index"]]["status"] = "undone"
-        self.audit.record("mission_undo" if outcome.get("ok") else "mission_undo_failed", token, mission=mission["id"])
+        self.audit.record("mission_undo", token, mission=mission_id)
         self._emit()
-        return {"ok": bool(outcome.get("ok")), "message": outcome.get("message", ""), "mission": self.snapshot()}
+        return {"ok": True, "message": outcome.get("message", ""), "mission": self.snapshot()}
 
     def cancel(self) -> dict[str, Any]:
         if not self._mission:

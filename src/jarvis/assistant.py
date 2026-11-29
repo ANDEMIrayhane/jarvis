@@ -16,11 +16,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 import re
+from time import monotonic
+from typing import Callable
 
 from .actions import CATALOG, SafeActionExecutor
 from .audit import AuditLog
 from .commands import CommandRegistry
 from .config import Settings
+from .confirmations import ConfirmationRegistry
 from .events import EventBus
 from .memory import MemoryStore
 from .metrics import Metrics
@@ -47,6 +50,9 @@ SHORTCUTS: dict[str, str] = {
     "verrouille le pc": "lock_workstation",
     "éteins le pc": "shutdown",
     "eteins le pc": "shutdown",
+    "annule l'arrêt": "cancel_shutdown",
+    "annule l arret": "cancel_shutdown",
+    "/cancel_shutdown": "cancel_shutdown",
 }
 
 PROMPTS: dict[str, str] = {
@@ -55,9 +61,13 @@ PROMPTS: dict[str, str] = {
     "open_browser": "Veux-tu ouvrir le navigateur ?",
     "lock_workstation": "Veux-tu verrouiller Windows ?",
     "shutdown": "Confirmer l'arrêt de Windows dans 30 secondes ?",
+    "cancel_shutdown": "Confirmer l'annulation de l'arrêt de Windows ?",
 }
 
 LOG = logging.getLogger("jarvis.assistant")
+
+# Une proposition oubliée ne doit pas être confirmée plusieurs tours plus tard.
+_PENDING_TTL = 120.0
 
 _MINUTES = re.compile(r"(\d{1,3})\s*minutes?", re.IGNORECASE)
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
@@ -71,6 +81,7 @@ class AssistantReply:
     kind: str = "simple"
     metrics: dict[str, object] | None = None
     mission: dict[str, object] | None = None
+    confirmation_token: str | None = None
 
 
 class JarvisAssistant:
@@ -84,6 +95,9 @@ class JarvisAssistant:
         audit: AuditLog | None = None,
         tools: LocalTools | None = None,
         missions: MissionRunner | None = None,
+        confirmations: ConfirmationRegistry | None = None,
+        allow_text_confirmation: bool = False,
+        on_mode_change: Callable[[bool], None] | None = None,
     ) -> None:
         self.settings = settings or Settings.from_env()
         self.bus = bus or EventBus()
@@ -95,10 +109,21 @@ class JarvisAssistant:
         self.audit = audit or AuditLog(data_dir / "audit.jsonl")
         self.tools = tools or LocalTools(data_dir)
         self.providers = providers or ProviderRouter(self.settings, bus=self.bus)
+        self.on_mode_change = on_mode_change
+        # Une préférence persistée est appliquée au démarrage, quel que soit
+        # le routeur fourni : sinon `/mode online`, annoncé comme persistant,
+        # serait oublié au redémarrage. Le callback n'est pas appelé ici : le
+        # pont n'a pas encore attaché son catalogue de modèles.
+        stored = self.memory.get_preference("mode")
+        if stored in {"online", "offline"}:
+            self.providers.set_online(stored == "online")
         self.planner = TaskPlanner()
         self.missions = missions or MissionRunner(self.tools, self.audit, bus=self.bus)
         self.speaker = speaker or PiperSpeaker(self.settings.piper_model, bus=self.bus)
         self.pending_action: str | None = None
+        self._confirmations = confirmations or ConfirmationRegistry()
+        self._allow_text_confirmation = bool(allow_text_confirmation)
+        self._pending_since = 0.0
 
     def _reply(
         self,
@@ -107,6 +132,7 @@ class JarvisAssistant:
         pending: str | None = None,
         kind: str = "simple",
         mission: dict[str, object] | None = None,
+        token: str | None = None,
     ) -> AssistantReply:
         return AssistantReply(
             text=text,
@@ -115,6 +141,7 @@ class JarvisAssistant:
             kind=kind,
             metrics=self.metrics.snapshot(),
             mission=mission,
+            confirmation_token=token,
         )
 
     def _outcome(self, result: dict[str, object]) -> AssistantReply:
@@ -123,14 +150,41 @@ class JarvisAssistant:
             self.audit.record("tool_reversible", str(result.get("message", "")), undo=str(result["undo"]))
         return self._reply(str(result.get("message", "Opération terminée.")), level)
 
+    def _discard_pending(self) -> None:
+        """Oublie la proposition en cours (tour suivant, annulation, expiration)."""
+        self.pending_action = None
+        self._pending_since = 0.0
+
     def _confirm(self, action: str) -> AssistantReply:
+        if not SafeActionExecutor.known(action):
+            return self._reply("Action inconnue.", "error")
+        self._discard_pending()
+        token = self._confirmations.issue(f"action|{action}")
         self.pending_action = action
+        self._pending_since = monotonic()
         self.audit.record("action_proposed", PROMPTS.get(action, action), action=action)
+        instruction = (
+            "Utilise le bouton « Confirmer »."
+            if not self._allow_text_confirmation
+            else "Réponds « confirmer » ou « annuler »."
+        )
         return self._reply(
-            f"{PROMPTS.get(action, 'Confirmer cette action ?')} Réponds « confirmer » ou « annuler ».",
+            f"{PROMPTS.get(action, 'Confirmer cette action ?')} {instruction}",
             "warning",
             pending=action,
+            token=token,
         )
+
+    def execute_action(self, action: str) -> AssistantReply:
+        """Exécute une action déjà proposée ; le jeton est vérifié par le pont."""
+        if not self.pending_action or self.pending_action != action:
+            return self._reply("Aucune action en attente pour cette cible.", "muted")
+        self._discard_pending()
+        outcome = self.actions.execute(action)
+        self.audit.record(
+            "action_confirmed" if outcome.ok else "action_failed", action, result=outcome.message
+        )
+        return self._reply(outcome.message, "success" if outcome.ok else "error")
 
     @staticmethod
     def _minutes(argument: str) -> str | None:
@@ -194,7 +248,16 @@ class JarvisAssistant:
                 mission=snapshot,
             )
         if operation == "next":
-            result = self.missions.next(confirmed=True)
+            # Le texte venant du pont JS ne prouve pas un geste humain : en
+            # mode bureau, `/mission next` ne peut qu'informer, jamais exécuter.
+            result = self.missions.next(self._allow_text_confirmation)
+            if not self._allow_text_confirmation and result.get("code") == "confirmation_required":
+                return self._reply(
+                    "Confirme l'étape avec le bouton « Confirmer l'étape ».",
+                    "warning",
+                    kind="mission",
+                    mission=result.get("mission") or self.missions.snapshot(),
+                )
             snapshot = result.get("mission") or self.missions.snapshot()
             return self._reply(
                 str(result.get("message", "Étape terminée.")),
@@ -236,12 +299,20 @@ class JarvisAssistant:
         command = self.commands.dispatch(value) if value.startswith("/") else None
         mission: dict[str, object] | None = None
 
+        if self.pending_action and monotonic() - self._pending_since > _PENDING_TTL:
+            self._discard_pending()
+        is_confirm = lowered in {"oui", "confirmer", "confirme"} or bool(
+            command and command.intent == "confirm"
+        )
+        is_cancel = lowered in {"non", "annuler"} or bool(command and command.intent == "cancel")
+        # Une proposition non confirmée dans ce tour devient caduque : une
+        # confirmation tardive ne peut plus viser une action oubliée.
+        if self.pending_action and not (is_confirm or is_cancel):
+            self._discard_pending()
+
         if command and command.intent == "mode":
-            online = command.action == "online"
-            self.providers.set_online(online)
-            self.memory.set_preference("mode", command.action)
-            self.audit.record("mode_changed", command.action)
-            return self._reply(f"Mode {command.action} activé.", "success")
+            mode = self._apply_mode(command.action == "online")
+            return self._reply(f"Mode {mode} activé.", "success")
 
         if command and command.intent == "error":
             return self._reply(command.text, "error")
@@ -274,30 +345,27 @@ class JarvisAssistant:
         if command and command.intent == "mission":
             return self._handle_mission(command.action or "status", mission)
 
-        if lowered in {"oui", "confirmer", "confirme"} or (command and command.intent == "confirm"):
-            if self.pending_action:
-                action = self.pending_action
-                self.pending_action = None
-                outcome = self.actions.execute(action)
-                self.audit.record("action_confirmed" if outcome.ok else "action_failed", action, result=outcome.message)
-                return self._reply(outcome.message, "success" if outcome.ok else "error")
-            return self._reply("Aucune action en attente.", "muted")
+        if is_confirm:
+            if not self.pending_action:
+                return self._reply("Aucune action en attente.", "muted")
+            if not self._allow_text_confirmation:
+                return self._reply(
+                    "Confirme avec le bouton « Confirmer » : le texte seul ne suffit pas.",
+                    "warning",
+                    pending=self.pending_action,
+                )
+            return self.execute_action(self.pending_action)
 
-        if lowered in {"non", "annuler"} or (command and command.intent == "cancel"):
+        if is_cancel:
             if self.pending_action:
                 action = self.pending_action
-                self.pending_action = None
+                self._discard_pending()
                 self.audit.record("action_cancelled", action)
                 return self._reply("Action annulée.", "muted")
             return self._reply("Aucune action en attente.", "muted")
 
         if lowered in SHORTCUTS:
             return self._confirm(SHORTCUTS[lowered])
-
-        if lowered in {"/cancel_shutdown", "annule l'arrêt", "annule l arrêt"}:
-            outcome = self.actions.cancel_shutdown()
-            self.audit.record("action_direct", "cancel_shutdown", result=outcome.message)
-            return self._reply(outcome.message, "success" if outcome.ok else "error")
 
         if lowered.startswith("note "):
             return self._outcome(self.tools.note(value[5:]))
@@ -318,14 +386,15 @@ class JarvisAssistant:
 
         self.bus.emit("presence", value="think")
         self.providers.on_token = lambda piece: self.bus.emit("assistant:token", text=piece)
+        provider_errors: list[str] = []
+        self.providers.on_error = provider_errors.append
         answer: str | None = None
-        provider_error = False
         try:
             answer = self.providers.ask(value, SYSTEM_PROMPT)
         except Exception as exc:
             # Sans initialisation, toute erreur fournisseur levait une
             # UnboundLocalError et l'UI n'apprenait jamais la fin de la réponse.
-            provider_error = True
+            provider_errors.append("provider_exception")
             LOG.error("Fournisseur indisponible : %s", type(exc).__name__)
             self.audit.record("provider_error", type(exc).__name__, ok=False)
             self.bus.emit(
@@ -335,11 +404,12 @@ class JarvisAssistant:
             )
         finally:
             self.providers.on_token = None
+            self.providers.on_error = None
             self.bus.emit("presence", value="idle")
             self.bus.emit("assistant:done", ok=bool(answer))
-        if provider_error:
+        if provider_errors:
             return self._reply(
-                "Le fournisseur IA a échoué. Réessaie ou utilise les outils locaux.", "error"
+                "Le fournisseur IA n'a pas pu répondre. Aucune réponse n'a été inventée.", "error"
             )
         if answer:
             return self._reply(answer)
@@ -348,12 +418,17 @@ class JarvisAssistant:
             "muted",
         )
 
-    def set_mode(self, online: bool) -> str:
+    def _apply_mode(self, online: bool) -> str:
         mode = "online" if online else "offline"
         self.providers.set_online(online)
         self.memory.set_preference("mode", mode)
         self.audit.record("mode_changed", mode)
+        if self.on_mode_change:
+            self.on_mode_change(online)
         return mode
+
+    def set_mode(self, online: bool) -> str:
+        return self._apply_mode(online)
 
     def snapshot(self) -> dict[str, object]:
         return {

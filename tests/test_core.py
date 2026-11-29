@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
+import json
+
 import pytest
 
 from jarvis.actions import CATALOG, SafeActionExecutor
+from jarvis.audit import redact
 from jarvis.commands import CommandRegistry
 from jarvis.config import ConfigurationError, Settings
 from jarvis.memory import MemoryStore
@@ -80,6 +84,56 @@ def test_memory_forget_and_fact_limit(tmp_path):
     assert len(store.snapshot()["facts"]) == 100
     assert store.forget("Fait 104") is True
     assert len(store.snapshot()["facts"]) == 99
+
+
+def test_memory_refuses_real_secret_shapes(tmp_path):
+    store = MemoryStore(tmp_path / "memory.json")
+    for value in (
+        "Clé : sk-proj-abcdefghijklmnop",
+        "jeton ghp_abcdefghijklmnopqrst",
+        "AKIAABCDEFGHIJKLMNOP",
+        "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.x.y",
+    ):
+        assert store.remember(value) is False, value
+    assert store.snapshot()["facts"] == []
+    # Un mot technique ordinaire n'est pas un secret.
+    assert store.remember("La tokenisation est utile") is True
+
+
+def test_failed_write_does_not_change_memory(tmp_path, monkeypatch):
+    store = MemoryStore(tmp_path / "memory.json")
+    before = store.snapshot()
+
+    def broken_write(self, data=None):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(MemoryStore, "_save", broken_write)
+    assert store.remember("un fait") is False
+    assert store.set_preference("langue", "fr") is False
+    assert store.snapshot() == before
+
+
+def test_memory_normalizes_and_caps_loaded_facts(tmp_path):
+    path = tmp_path / "memory.json"
+    path.write_text(
+        json.dumps({"preferences": {}, "facts": [f"Fait {number}" for number in range(150)]}),
+        encoding="utf-8",
+    )
+    store = MemoryStore(path)
+    assert len(store.snapshot()["facts"]) == 100
+    assert store.remember(" Fait 99 ") is False  # déjà présent après normalisation
+    assert store.forget(" Fait 99 ") is True
+    assert store.remember(" Fait 99 ") is True
+
+
+def test_default_settings_use_the_same_memory_path_as_from_env(monkeypatch):
+    monkeypatch.delenv("JARVIS_MEMORY_FILE", raising=False)
+    assert Settings().memory_file == Settings.from_env().memory_file
+
+
+def test_audit_masks_project_and_provider_keys():
+    for secret in ("sk-proj-abcdefghijklmnop", "sk-or-EXAMPLE", "ghp_abcdefghijklmnopqrst"):
+        assert secret not in redact(f"clé {secret}")
 
 
 def test_planner_distinguishes_simple_and_mission():

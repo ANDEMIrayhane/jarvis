@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from jarvis.config import Settings
 from jarvis.events import EventBus
 from jarvis.providers import SUPPORTED, ProviderRouter
@@ -96,3 +98,65 @@ def test_loopback_ollama_endpoint_is_allowed(settings, monkeypatch):
     monkeypatch.setattr(ProviderRouter, "_ollama", lambda self, text, system: "réponse locale")
     router = ProviderRouter(replace(settings, base_url="http://127.0.0.1:11434"))
     assert router.ask("bonjour", "systeme") == "réponse locale"
+
+
+def _fake_stream(*lines):
+    class Stream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def __iter__(self):
+            for line in lines:
+                if isinstance(line, BaseException):
+                    raise line
+                yield line
+
+    return Stream()
+
+
+def test_interrupted_stream_is_not_reported_as_an_answer(settings, monkeypatch):
+    bus = EventBus()
+    router = ProviderRouter(settings, bus=bus)
+    monkeypatch.setattr(
+        "jarvis.providers.urlopen_allowed",
+        lambda *a, **k: _fake_stream(
+            b'{"message":{"content":"Bon"}}\n', OSError("flux coupé")
+        ),
+    )
+    tokens = []
+    router.on_token = tokens.append
+    assert router.ask("bonjour", "systeme") is None
+    assert tokens == ["Bon"]
+    errors = [event for event in bus.peek() if event["kind"] == "provider:error"]
+    assert any(event["code"] == "ollama_stream_failed" for event in errors)
+
+
+def test_failing_token_callback_stops_the_stream(settings, monkeypatch):
+    bus = EventBus()
+    router = ProviderRouter(settings, bus=bus)
+    monkeypatch.setattr(
+        "jarvis.providers.urlopen_allowed",
+        lambda *a, **k: _fake_stream(
+            b'{"message":{"content":"Bon"}}\n',
+            b'{"message":{"content":"jour"}}\n',
+        ),
+    )
+
+    def broken_token(piece):
+        assert piece == "Bon"
+        raise RuntimeError("UI fermée")
+
+    router.on_token = broken_token
+    assert router.ask("bonjour", "systeme") is None
+    assert any(event["code"] == "stream_callback_failed" for event in bus.peek())
+
+
+def test_model_name_is_validated_on_every_configuration_path(settings):
+    router = ProviderRouter(settings)
+    for candidate in ("x?a=1#", "../modele", "modele@hote", "a/b"):
+        with pytest.raises(ValueError):
+            router.configure("gemini", candidate, True)
+    assert router.config.model == settings.model

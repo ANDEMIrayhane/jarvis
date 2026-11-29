@@ -104,13 +104,13 @@ class TaskRegistry:
             cancelled = self._cancelled[task_id].is_set()
             entry["result"] = result
             entry["finished_at"] = round(monotonic(), 3)
-            entry["status"] = (
-                "cancelled"
-                if cancelled
-                else "done"
-                if result.get("ok")
-                else "failed"
-            )
+            # Une annulation demandée ne peut pas masquer un résultat vérifié :
+            # c'est le travail réellement terminé qui fait foi.
+            verified_success = bool(result.get("ok"))
+            if verified_success:
+                entry["status"] = "done"
+            else:
+                entry["status"] = "cancelled" if cancelled else "failed"
             entry["message"] = str(result.get("message") or entry["message"])
             snapshot = dict(entry)
         kind = {
@@ -168,13 +168,8 @@ class TaskRegistry:
             entry["status"] = "cancelling"
             entry["message"] = "Annulation demandée…"
             snapshot = dict(entry)
-        self.bus.emit(
-            "task:cancelled",
-            task_id=task_id,
-            value=snapshot["kind"],
-            ok=False,
-            message=snapshot["message"],
-        )
+        # L'événement final est émis une seule fois par `_run()`, après
+        # l'arrêt réel : l'interface ne ferme pas ses modales trop tôt.
         return {
             "ok": True,
             "code": "cancel_requested",

@@ -8,12 +8,14 @@ const rootDir = dirname(fileURLToPath(import.meta.url))
 // La console distributeur n'a aucun réseau à contacter : tout vient du pont
 // Python. La CSP est injectée seulement dans le build, pour ne pas casser le
 // serveur de développement Vite (HMR websocket).
+// L'interface est servie par le serveur loopback de pywebview : `file:` ne
+// doit pas être une source autorisée (aucun contenu local n'est nécessaire).
 const LOCAL_CSP = [
   "default-src 'none'",
-  "script-src 'self' file:",
-  "style-src 'self' 'unsafe-inline' file:",
-  "img-src 'self' data: file:",
-  "font-src 'self' data: file:",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
   "connect-src 'none'",
   "media-src 'none'",
   "object-src 'none'",

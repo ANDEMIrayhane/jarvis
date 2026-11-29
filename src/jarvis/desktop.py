@@ -12,10 +12,21 @@ from typing import Any
 
 from . import __version__
 from .audit import default_data_dir, redact
-from .bridge import DesktopApi
+from .bridge import DesktopApi, build_bridge
+from .navigation import install_webview_guard
 
 LOG = logging.getLogger("jarvis.desktop")
 _STARTUP_HANDLER = "_jarvis_startup_handler"
+
+# Réglages pywebview 5.x réellement existants. `ALLOWED_ORIGINS` n'existe pas
+# dans cette version : l'isolation repose sur `js_api=None` + `Window.expose()`
+# et sur le serveur HTTP loopback, pas sur une option inventée.
+_SECURITY_SETTINGS: dict[str, object] = {
+    "ALLOW_DOWNLOADS": False,
+    "ALLOW_FILE_URLS": False,
+    "OPEN_EXTERNAL_LINKS_IN_BROWSER": True,
+    "OPEN_DEVTOOLS_IN_DEBUG": False,
+}
 
 
 class _RedactingFormatter(logging.Formatter):
@@ -79,50 +90,56 @@ def _open_window() -> None:
     except ImportError as exc:
         raise SystemExit("Installe l'interface desktop : pip install -e '.[desktop]'") from exc
 
-    # Aucune page distante ne doit recevoir le pont JS : seules les pages
-    # chargées depuis Python (notre index local) obtiennent window.pywebview.api.
-    for key, value in {
-        "ALLOWED_ORIGINS": [],
-        "ALLOW_DOWNLOADS": False,
-        "OPEN_EXTERNAL_LINKS_IN_BROWSER": False,
-        "OPEN_DEVTOOLS_IN_DEBUG": False,
-    }.items():
-        try:
-            webview.settings[key] = value
-        except (AttributeError, KeyError):
+    # Aucune page distante ne doit recevoir le pont JS. pywebview 5.x
+    # n'a pas d'option d'origine : on ne transmet aucun objet Python à
+    # `js_api` (aucune exploration récursive possible) et on n'enregistre que
+    # les fonctions nommées de `build_bridge()`.
+    settings = webview.settings
+    for key, value in _SECURITY_SETTINGS.items():
+        if key not in settings:
             LOG.warning("Réglage pywebview indisponible : %s", key)
+            continue
+        settings[key] = value
+
+    # Refus explicite du repli MSHTML : l'interface et le pont reposent sur
+    # WebView2. Le garde est installé avant create_window(), donc avant que
+    # pywebview n'abonne ses propres gestionnaires de navigation.
+    if platform.system() == "Windows" and not install_webview_guard():
+        raise SystemExit(
+            "WebView2 / Edge Chromium indisponible : installe le Runtime WebView2 "
+            "et pythonnet. Aucun repli MSHTML n'est autorisé."
+        )
 
     api = DesktopApi()
+    bridge = build_bridge(api)
     window_kwargs: dict[str, Any] = {
         "title": "JARVIS // Assistant local",
         "url": str(web_dir / "index.html"),
-        "js_api": api,
+        "js_api": None,
         "width": 1360,
         "height": 860,
         "min_size": (960, 640),
         "background_color": "#080A0F",
         "confirm_close": True,
     }
+    window = webview.create_window(**window_kwargs)
+    api._attach_window(window)
     try:
-        # Serveur local intégré : les modules ES du build ne peuvent pas être
-        # chargés depuis file:// (CORS) et l'origine reste loopback, sans API
-        # exposée aux pages tierces.
-        window = webview.create_window(**window_kwargs, http_server=True)
-    except TypeError:
-        LOG.warning("Serveur local pywebview indisponible ; repli en file://")
-        window = webview.create_window(**window_kwargs)
+        window.expose(*bridge.values())
+    except AttributeError as exc:
+        raise SystemExit("pywebview >= 5 requis : Window.expose() est absent.") from exc
 
     def cleanup() -> None:
-        api.vision.stop()
-        api.barge_in.stop()
-        api.hotkey.stop()
-        api.assistant.speaker.stop()
+        api.shutdown()
 
-    try:
-        window.events.closed += cleanup
-    except Exception:
-        pass
-    webview.start(debug=False)
+    window.events.closed += cleanup
+    # Le serveur HTTP loopback est indispensable : les modules ES du build ne
+    # peuvent pas être chargés depuis file://. `http_server` appartient à
+    # `webview.start()` en pywebview 5.x, pas à `create_window()`.
+    start_kwargs: dict[str, Any] = {"debug": False, "http_server": True}
+    if platform.system() == "Windows":
+        start_kwargs["gui"] = "edgechromium"
+    webview.start(**start_kwargs)
 
 
 def main() -> None:
