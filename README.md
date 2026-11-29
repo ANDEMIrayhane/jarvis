@@ -104,7 +104,7 @@ Au **premier lancement**, l'assistant intégré demande quelles fonctions instal
 | PRE | Vérifie WebView2 et ouvre sa page de téléchargement si le Runtime manque |
 | 1/4 | Crée `.venv` avec le Python installé |
 | 2/4 | Installe `.[desktop,monitor,secrets,dev]` dans cet environnement, puis vérifie `pythonnet` |
-| 3/4 | Lance `npm ci` puis `npm run build` dans `ui/` |
+| 3/4 | Lance `npm ci`, `npm run test` puis `npm run build` dans `ui/` |
 | 4/4 | Exécute `pytest -q`, puis appelle `DEMARRER.bat` |
 
 Le lancement utilise `pythonw.exe` quand il existe : la fenêtre noire ne reste pas ouverte derrière Jarvis.
@@ -120,6 +120,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[desktop,monitor,secrets,dev]"
 cd ui
 npm ci
+npm run test
 npm run build
 cd ..
 .\.venv\Scripts\python.exe -m jarvis.desktop
@@ -186,17 +187,19 @@ Voir [`docs/SECURITY.md`](docs/SECURITY.md) pour le détail et [`docs/COMMANDS.m
 ```powershell
 cd ui
 npm ci
+npm run test
 npm run build
 cd ..
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m compileall -q src
+git diff --exit-code -- src/jarvis/web
 ```
 
-État au 29 novembre 2026 : **192 tests verts Python + 7 tests UI**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement) — ce contrôle DOM date de la phase précédente et doit être rejoué après les changements d'interface. Programme de stabilisation, rapport final des huit chantiers et limites bloquantes : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md). Les captures de `docs/images/` ont été reprises sur le build actuel ; les vues de l'assistant de premier lancement sont aussi dans [`docs/today/`](docs/today/README.md). La validation sur le poste Windows cible reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
+État au 29 novembre 2026 : **192 tests verts Python + 7 tests UI**, build Vite OK, contrôle DOM Headless Chromium OK à 1360×860 et 960×640 (aucune erreur console, aucun débordement) — ce contrôle DOM date de la phase précédente et doit être rejoué après les changements d'interface. Programme de stabilisation, rapport final des huit chantiers et limites bloquantes : [`docs/STABILISATION_2026-11.md`](docs/STABILISATION_2026-11.md). Les captures de `docs/images/` ont été reprises sur le build actuel ; les vues de l'assistant de premier lancement sont aussi dans [`docs/today/`](docs/today/README.md). Le travail de stabilisation est sur la branche `stabilisation/2026-11-29` ; aucune fusion dans `main` ni publication n'est autorisée avant la validation Windows. Celle-ci reste à faire : [`docs/VALIDATION_WINDOWS.md`](docs/VALIDATION_WINDOWS.md).
 
 Les opérations longues (installation, retrait, premier lancement, téléchargement de modèle) sont suivies et annulables : le pont annonce `task_started`, puis seulement le résultat vérifié. Un premier lancement partiel est signalé comme tel, et une exception du fournisseur ne produit jamais de réponse inventée.
 
-La CI GitHub Actions exécute exactement ces étapes sur `main`, les branches `refonte/**` et les pull requests.
+La CI GitHub Actions exécute ces vérifications (tests Python, tests UI, compilation, build et contrôle du build versionné) sur `main`, les branches `refonte/**`, `stabilisation/**` et les pull requests.
 
 ## 8. Reste à valider sur le PC Windows
 
