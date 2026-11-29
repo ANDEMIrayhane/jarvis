@@ -307,7 +307,7 @@ Aucun test UI contourné ; aucune installation non reproductible silencieuse ; b
 
 ### Limites
 
-Lors de la rédaction du chantier 7, la configuration CI n'avait été vérifiée que localement, par lecture et par les tests d'architecture : **le workflow n'avait pas été exécuté sur GitHub**, aucun push n'ayant encore été fait. Le push de la branche puis sa fusion dans `main` ont été autorisés et effectués ensuite ; le résultat réel de la CI GitHub reste à consulter. `INSTALLER.bat` n'a pas été exécuté sur Windows : seul son contenu et son encodage ont été contrôlés.
+Lors de la rédaction du chantier 7, la configuration CI n'avait été vérifiée que localement, par lecture et par les tests d'architecture : **le workflow n'avait pas été exécuté sur GitHub**, aucun push n'ayant encore été fait. Le push de la branche puis sa fusion dans `main` ont été autorisés et effectués ensuite : les runs GitHub correspondants sont verts, `46292225471` (branche) et `46314227139` (`main`). `INSTALLER.bat` n'a pas été exécuté sur Windows : seul son contenu et son encodage ont été contrôlés.
 
 ---
 
@@ -335,7 +335,7 @@ Aucun nouveau fichier source : ce chantier clôt le rapport dans ce document et 
 
 - Positifs : **192 tests Python** verts ; **7 tests UI** verts ; `python3 -m compileall -q src` OK ; `npm run build` OK ; `git diff --exit-code -- src/jarvis/web` OK ; `git diff --check` OK ; surface JS contrôlée à 40 noms ; `js_api=None` et `wait_task` absent du pont dans les tests de contrat.
 - Négatifs : les tests couvrent navigation externe et origine non loopback, ouverture de fenêtre, jetons non vérifiés, double confirmation, streaming interrompu, secrets refusés, annulations obsolètes, missions en échec, événements de tâche prématurés, désinstallation non vérifiée, premier lancement incomplet, OCR sans dépendance et raccourci désactivé.
-- Non exécuté dans le cadre de ce rapport : CI GitHub (la branche a été poussée ensuite, sans consultation du résultat), `INSTALLER.bat` sur Windows, contrôle DOM headless après le dernier build UI, validation WebView2/périphériques sur poste réel.
+- Non exécuté dans le cadre de ce rapport : `INSTALLER.bat` sur Windows, contrôle DOM headless après le dernier build UI, validation WebView2/périphériques sur poste réel. La CI GitHub a été exécutée après le rapport : runs `46292225471` (branche) et `46314227139` (`main`) verts.
 
 ### Critères d'acceptation
 
